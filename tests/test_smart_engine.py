@@ -35,6 +35,25 @@ class SmartEngineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 format_smart_document(source, source)
 
+    def test_converts_only_labeled_paragraph_runs_and_preserves_tokens(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "labels.docx"
+            output = Path(tmp) / "labels_out.docx"
+            doc = Document()
+            doc.add_paragraph("بيانات الطالب")
+            doc.add_paragraph("الاسم: أحمد محمد")
+            doc.add_paragraph("الرقم الجامعي: 20270001")
+            doc.add_paragraph("القسم: مدني")
+            doc.add_paragraph("يرجى مراجعة البيانات.")
+            doc.save(source)
+
+            stats = format_smart_document(source, output, convert_to_tables=True)
+            result = Document(output)
+            self.assertEqual(stats["converted_paragraphs"], 3)
+            self.assertTrue(stats["content_verified"])
+            self.assertGreaterEqual(len(result.tables), 1)
+            self.assertIn("أحمد محمد", result.tables[-1].cell(0, 1).text)
+
 
 if __name__ == "__main__":
     unittest.main()
