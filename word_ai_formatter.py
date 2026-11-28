@@ -186,10 +186,12 @@ class MainWindow(QMainWindow):
                 f"الفقرات: {stats['paragraphs']}\n"
                 f"العناوين التي تم التعرف عليها: {stats['headings']}\n"
                 f"الجداول: {stats['tables']}\n"
-                f"العناصر الشبيهة بالقوائم: {stats['list_items']}\n\n"
+                f"العناصر الشبيهة بالقوائم: {stats['list_items']}\n"
+                f"نوع المستند المتوقع: {stats['document_type']}\n"
+                f"مقارنة النص بعد الحفظ: {'مطابق' if stats['content_verified'] else 'يحتاج مراجعة'}\n\n"
                 f"ملف الناتج:\n{destination}\n\n"
-                "ملاحظة: لم يتم حذف الفقرات أو إعادة كتابة الأسماء والأرقام. "
-                "التعرف على العناوين في هذه النسخة يعتمد على قواعد محلية خفيفة."
+                "ملاحظات المحرك:\n" + "\n".join(stats["warnings"]) + "\n\n"
+                "لم تتم إعادة كتابة الأسماء أو الأرقام."
             )
             QMessageBox.information(self, "اكتمل", f"تم إنشاء الملف:\n{destination}")
         except Exception as e:
