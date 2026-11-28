@@ -1,2 +1,14 @@
-# PyInstaller build helper
-# Run: pyinstaller --noconfirm --windowed --onedir --name WordAIFormatter word_ai_formatter.py
+# Build on Windows 10 (Python 3.10/3.11, 64-bit)
+# Run these commands from the project folder:
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+pip install pyinstaller
+python -m unittest discover -s tests -v
+pyinstaller --noconfirm --clean --windowed --onedir --name WordAIFormatter --collect-all PySide6 word_ai_formatter.py
+
+# Output:
+# dist\WordAIFormatter\WordAIFormatter.exe
+#
+# Test the whole dist\WordAIFormatter folder on a clean Windows PC.
+# Do not copy the EXE alone: the onedir build needs its adjacent runtime files.
+# This rule-based build runs offline after installation; it does not include an LLM.
