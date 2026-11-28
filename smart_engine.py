@@ -190,7 +190,8 @@ def _parse_label_value(text):
     return (label.rstrip() + separator, value.strip()) if value.strip() else None
 
 
-def convert_labeled_blocks(doc, rtl=True, minimum_rows=3, maximum_rows=15):
+def convert_labeled_blocks(doc, rtl=True, minimum_rows=3, maximum_rows=15, profile=None):
+    profile = profile or STYLE_PROFILES["official"]
     """Convert only consecutive, unambiguous 'label: value' paragraphs."""
     groups, current = [], []
     for paragraph in list(doc.paragraphs):
@@ -235,6 +236,152 @@ def convert_labeled_blocks(doc, rtl=True, minimum_rows=3, maximum_rows=15):
     return converted
 
 
+
+
+
+
+FIELD_ALIASES = {
+    "اسم الطالب": ("الاسم", "اسم الطالب", "اسم الطالب بالكامل", "اسم الطالب رباعي", "الاسم بالكامل", "student name", "name"),
+    "الرقم الجامعي": ("الرقم الجامعي", "رقم الطالب", "كود الطالب", "رقم القيد", "student id", "student number", "id"),
+    "القسم": ("القسم", "الشعبة", "التخصص", "department", "major"),
+    "الفرقة": ("الفرقة", "المستوى", "السنة الدراسية", "الصف", "level", "year"),
+    "النتيجة": ("النتيجة", "الحالة", "نتيجة الطالب", "result", "status"),
+    "المجموع": ("المجموع", "الإجمالي", "المجموع الكلي", "total", "score"),
+    "التقدير": ("التقدير", "التقدير العام", "grade"),
+    "العام الدراسي": ("العام الدراسي", "السنة الأكاديمية", "academic year"),
+    "رقم الهاتف": ("رقم الهاتف", "المحمول", "الهاتف", "phone", "mobile"),
+}
+_ALIAS_LOOKUP = {
+    re.sub(r"[\s:_：=\-]+", "", alias.casefold()): canonical
+    for canonical, aliases in FIELD_ALIASES.items()
+    for alias in aliases
+}
+
+
+def _canonical_field(label):
+    key = re.sub(r"[\s:_：=\-]+", "", _clean(label).casefold())
+    return _ALIAS_LOOKUP.get(key, _clean(label).strip(" :：="))
+
+
+def analyze_document_structure(source):
+    """Find consecutive label/value paragraphs and suggest safe tabular layouts."""
+    doc = Document(str(source))
+    groups, current = [], []
+    for paragraph in doc.paragraphs:
+        pair = _parse_label_value(paragraph.text)
+        if not pair:
+            if current:
+                groups.append(current)
+                current = []
+            continue
+        label, value = pair
+        canonical = _canonical_field(label.rstrip(":：="))
+        if any(item[0] == canonical for item in current):
+            groups.append(current)
+            current = []
+        current.append((canonical, value))
+    if current:
+        groups.append(current)
+
+    candidates = []
+    for group in groups:
+        fields = dict(group)
+        recognized = [key for key in fields if key in FIELD_ALIASES]
+        has_student_identity = ("اسم الطالب" in fields or "الرقم الجامعي" in fields)
+        if len(fields) >= 3 and (len(recognized) >= 2 or has_student_identity):
+            candidates.append({
+                "fields": fields,
+                "recognized_fields": recognized,
+                "confidence": "مرتفع" if len(recognized) >= 3 else "متوسط",
+            })
+
+    headers = []
+    for canonical in FIELD_ALIASES:
+        if any(canonical in item["fields"] for item in candidates):
+            headers.append(canonical)
+    for item in candidates:
+        for key in item["fields"]:
+            if key not in FIELD_ALIASES and key not in headers:
+                headers.append(key)
+
+    return {
+        "document_type": _document_type(doc),
+        "paragraph_count": len(doc.paragraphs),
+        "candidate_count": len(candidates),
+        "headers": headers,
+        "records": candidates,
+        "warnings": [
+            "الاقتراح يعتمد على فقرات منفصلة بصيغة (اسم الحقل: القيمة).",
+            "راجع ترتيب الأعمدة والقيم يدويًا؛ لم يتم تعديل المستند الأصلي.",
+        ],
+    }
+
+
+def render_suggestion_preview(analysis):
+    """Render extracted candidate records as escaped HTML for local review."""
+    headers = analysis.get("headers", [])
+    records = analysis.get("records", [])
+    parts = [
+        "<!doctype html><html lang='ar' dir='rtl'><head><meta charset='utf-8'>",
+        "<style>body{font-family:Arial;direction:rtl;text-align:right;padding:20px;color:#243447}"
+        "table{border-collapse:collapse;width:100%;margin-top:16px}th,td{border:1px solid #b9c8d5;padding:8px}"
+        "th{background:#dceaf5} .note{color:#805b20}</style></head><body>",
+        "<h2>اقتراح تنظيم بيانات المستند</h2>",
+        "<p>عدد السجلات المرشحة: " + str(len(records)) + "</p>",
+    ]
+    if not records:
+        parts.append("<p>لم يتم العثور على مجموعة حقول واضحة تكفي لاقتراح جدول.</p>")
+    else:
+        parts.append("<table><thead><tr>")
+        parts.extend("<th>" + escape(str(header)) + "</th>" for header in headers)
+        parts.append("</tr></thead><tbody>")
+        for record in records:
+            fields = record["fields"]
+            parts.append("<tr>")
+            parts.extend("<td>" + escape(str(fields.get(header, ""))) + "</td>" for header in headers)
+            parts.append("</tr>")
+        parts.append("</tbody></table>")
+    parts.append("<p class='note'>هذه معاينة اقتراح فقط؛ لم يتم تغيير الملف الأصلي أو إعادة كتابة البيانات.</p>")
+    parts.append("</body></html>")
+    return "".join(parts)
+
+
+def create_suggestion_copy(source, destination, analysis=None):
+    """Create a separate DOCX copy with suggested tables appended; preserve original text."""
+    source, destination = Path(source), Path(destination)
+    if source.resolve() == destination.resolve():
+        raise ValueError("يجب أن يكون ملف الاقتراح منفصلًا عن الملف الأصلي.")
+    analysis = analysis or analyze_document_structure(source)
+    if not analysis["records"]:
+        raise ValueError("لم يتم العثور على بيانات واضحة تكفي لإنشاء جدول مقترح.")
+    doc = Document(str(source))
+    doc.add_page_break()
+    title = doc.add_paragraph("اقتراح جداول مستخرج من بيانات المستند")
+    for run in title.runs:
+        _font(run, 16, True, (31, 78, 121))
+    table = doc.add_table(rows=1, cols=len(analysis["headers"]))
+    table.style = "Table Grid"
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    for index, header in enumerate(analysis["headers"]):
+        cell = table.rows[0].cells[index]
+        cell.text = header
+        _shade(cell, "DCEAF5")
+        for paragraph in cell.paragraphs:
+            _set_rtl(paragraph)
+            for run in paragraph.runs:
+                _font(run, 10, True, (31, 78, 121))
+    for record in analysis["records"]:
+        cells = table.add_row().cells
+        for index, header in enumerate(analysis["headers"]):
+            cells[index].text = str(record["fields"].get(header, ""))
+            for paragraph in cells[index].paragraphs:
+                _set_rtl(paragraph)
+                for run in paragraph.runs:
+                    _font(run, 10)
+    doc.add_paragraph("ملاحظة: هذا جدول مقترح آليًا ويجب مراجعته قبل الاستخدام الرسمي.")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    doc.save(str(destination))
+    return {"records": len(analysis["records"]), "headers": len(analysis["headers"]), "path": str(destination)}
 
 
 def unique_output_path(directory, source_stem):
@@ -370,7 +517,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
                 _font(run, profile["font_size"])
 
     if convert_to_tables:
-        stats["converted_paragraphs"] = convert_labeled_blocks(doc, rtl=rtl)
+        stats["converted_paragraphs"] = convert_labeled_blocks(doc, rtl=rtl, profile=profile)
 
     if format_tables:
         for table in doc.tables:
@@ -384,14 +531,14 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
                     cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
                     _borders(cell)
                     if row_index == 0:
-                        _shade(cell, "DCEAF5")
+                        _shade(cell, profile["table_fill"])
                     for paragraph in cell.paragraphs:
                         if rtl:
                             _set_rtl(paragraph)
                         paragraph.paragraph_format.space_after = Pt(2)
                         for run in paragraph.runs:
                             _font(run, 10, row_index == 0,
-                                  (31, 78, 121) if row_index == 0 else None)
+                                  profile["accent"] if row_index == 0 else None)
 
     # Add only a footer to an empty footer paragraph; never overwrite existing text.
     for section in doc.sections:

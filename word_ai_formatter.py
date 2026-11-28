@@ -160,10 +160,18 @@ class MainWindow(QMainWindow):
         self.preview_after_btn = QPushButton("معاينة الناتج")
         self.preview_after_btn.setEnabled(False)
         self.preview_after_btn.clicked.connect(self.preview_formatted)
+        self.analyze_btn = QPushButton("تحليل البيانات واقتراح جدول")
+        self.analyze_btn.setEnabled(False)
+        self.analyze_btn.clicked.connect(self.analyze_structure)
+        self.suggestion_btn = QPushButton("إنشاء نسخة مقترحة")
+        self.suggestion_btn.setEnabled(False)
+        self.suggestion_btn.clicked.connect(self.create_suggestion)
         buttons.addWidget(self.run_btn)
         buttons.addWidget(self.open_btn)
         buttons.addWidget(self.preview_before_btn)
         buttons.addWidget(self.preview_after_btn)
+        buttons.addWidget(self.analyze_btn)
+        buttons.addWidget(self.suggestion_btn)
         layout.addLayout(buttons)
 
         layout.addWidget(QLabel("تقرير التحليل"))
@@ -172,6 +180,7 @@ class MainWindow(QMainWindow):
         self.report.setPlaceholderText("سيظهر هنا ملخص المستند بعد التنسيق.")
         layout.addWidget(self.report, 1)
         self.last_output = None
+        self.last_analysis = None
 
         note = QLabel("تنبيه: تحويل الفقرات إلى جداول اختياري ويعمل فقط مع مجموعات واضحة بصيغة (عنوان: قيمة). راجع الملف الناتج قبل استخدامه رسميًا.")
         note.setWordWrap(True)
@@ -185,6 +194,7 @@ class MainWindow(QMainWindow):
             self.path.setText(path)
             self.run_btn.setEnabled(True)
             self.preview_before_btn.setEnabled(True)
+            self.analyze_btn.setEnabled(True)
             self.status.setText("تم اختيار الملف. اضغط تحليل وتنسيق.")
 
     def run_format(self):
@@ -225,6 +235,51 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "خطأ", f"تعذر تنسيق الملف:\n{e}")
             self.status.setText("حدث خطأ أثناء المعالجة.")
 
+
+
+    def analyze_structure(self):
+        if not self.source:
+            return
+        try:
+            from smart_engine import analyze_document_structure, render_suggestion_preview
+            self.status.setText("جارٍ تحليل حقول المستند...")
+            QApplication.processEvents()
+            self.last_analysis = analyze_document_structure(self.source)
+            preview_dir = Path(tempfile.gettempdir()) / "WordAIFormatterPreview"
+            preview_dir.mkdir(exist_ok=True)
+            html_path = preview_dir / "suggested-structure.html"
+            html_path.write_text(render_suggestion_preview(self.last_analysis), encoding="utf-8")
+            webbrowser.open(html_path.resolve().as_uri())
+            self.suggestion_btn.setEnabled(bool(self.last_analysis["records"]))
+            self.report.setPlainText(
+                "تحليل بنية المستند\n"
+                "-------------------------\n"
+                f"نوع المستند: {self.last_analysis['document_type']}\n"
+                f"مجموعات البيانات المرشحة: {self.last_analysis['candidate_count']}\n"
+                f"الحقول المكتشفة: {', '.join(self.last_analysis['headers']) or 'لا توجد'}\n\n"
+                "الملاحظات:\n" + "\n".join(self.last_analysis["warnings"])
+            )
+            self.status.setText("اكتمل التحليل. راجع الاقتراح في المتصفح قبل إنشاء النسخة.")
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذر تحليل المستند", str(exc))
+
+    def create_suggestion(self):
+        if not self.source or not self.last_analysis:
+            return
+        try:
+            from smart_engine import create_suggestion_copy, unique_output_path
+            out_dir = Path(self.source).parent / "WordAI_Output"
+            candidate = unique_output_path(out_dir, Path(self.source).stem + "_suggestion")
+            result = create_suggestion_copy(self.source, candidate, self.last_analysis)
+            self.status.setText("تم إنشاء نسخة الاقتراح دون تغيير الملف الأصلي.")
+            QMessageBox.information(
+                self, "اكتمل إنشاء الاقتراح",
+                f"عدد السجلات: {result['records']}\nالحقول: {result['headers']}\nالملف: {result['path']}"
+            )
+            self.last_output = result["path"]
+            self.preview_after_btn.setEnabled(True)
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذر إنشاء الاقتراح", str(exc))
 
     def _show_preview(self, path, title):
         if not path or not Path(path).exists():
