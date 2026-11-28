@@ -156,7 +156,7 @@ class MainWindow(QMainWindow):
         self.report.setPlaceholderText("سيظهر هنا ملخص المستند بعد التنسيق.")
         layout.addWidget(self.report, 1)
 
-        note = QLabel("تنبيه: النسخة الأولى تنسق النصوص والجداول الموجودة وتحافظ على محتواها. راجع الملف الناتج قبل استخدامه رسميًا.")
+        note = QLabel("تنبيه: تحويل الفقرات إلى جداول اختياري ويعمل فقط مع مجموعات واضحة بصيغة (عنوان: قيمة). راجع الملف الناتج قبل استخدامه رسميًا.")
         note.setWordWrap(True)
         note.setStyleSheet("color:#805b20;padding:8px")
         layout.addWidget(note)
