@@ -85,9 +85,9 @@ def is_heading(text):
 def is_list_item(text):
     return bool(re.match(r"^\s*([•●▪\-–]|\d+[\.\)]|[٠-٩]+[\.\)])\s+", text))
 
-def format_document(source, destination, rtl=True, tables=True):
+def format_document(source, destination, rtl=True, tables=True, convert_to_tables=False):
     from smart_engine import format_smart_document
-    return format_smart_document(source, destination, rtl=rtl, format_tables=tables)
+    return format_smart_document(source, destination, rtl=rtl, format_tables=tables, convert_to_tables=convert_to_tables)
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -126,8 +126,11 @@ class MainWindow(QMainWindow):
         self.rtl.setChecked(True)
         self.tables = QCheckBox("تنسيق الجداول")
         self.tables.setChecked(True)
+        self.convert_tables = QCheckBox("تحويل مجموعات (عنوان: قيمة) الواضحة إلى جداول")
+        self.convert_tables.setChecked(False)
         ol.addWidget(self.rtl)
         ol.addWidget(self.tables)
+        ol.addWidget(self.convert_tables)
         layout.addWidget(opts)
 
         self.status = QLabel("جاهز — اختر ملف DOCX للبدء.")
@@ -177,7 +180,7 @@ class MainWindow(QMainWindow):
             destination = out_dir / f"{src.stem}_formatted.docx"
             self.status.setText("جارٍ تحليل المستند وتنسيقه...")
             QApplication.processEvents()
-            stats = format_document(self.source, destination, self.rtl.isChecked(), self.tables.isChecked())
+            stats = format_document(self.source, destination, self.rtl.isChecked(), self.tables.isChecked(), self.convert_tables.isChecked())
             self.progress.setValue(100)
             self.status.setText(f"اكتمل التنسيق: {destination}")
             self.report.setPlainText(
@@ -187,6 +190,7 @@ class MainWindow(QMainWindow):
                 f"العناوين التي تم التعرف عليها: {stats['headings']}\n"
                 f"الجداول: {stats['tables']}\n"
                 f"العناصر الشبيهة بالقوائم: {stats['list_items']}\n"
+                f"الفقرات المحولة إلى جداول: {stats['converted_paragraphs']}\n"
                 f"نوع المستند المتوقع: {stats['document_type']}\n"
                 f"مقارنة النص بعد الحفظ: {'مطابق' if stats['content_verified'] else 'يحتاج مراجعة'}\n\n"
                 f"ملف الناتج:\n{destination}\n\n"
