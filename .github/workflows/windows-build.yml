@@ -25,7 +25,7 @@ jobs:
       - name: Run tests
         run: python -m unittest discover -s tests -v
       - name: Build desktop executable
-        run: pyinstaller --noconfirm --clean --windowed --onedir --name WordAIFormatter word_ai_formatter.py
+        run: pyinstaller --noconfirm --clean --windowed --onedir --name WordAIFormatter --collect-all PySide6 word_ai_formatter.py
       - name: Package EXE
         run: Compress-Archive -Path dist/WordAIFormatter -DestinationPath WordAIFormatter-Windows.zip
       - name: Upload EXE artifact
