@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from docx import Document
 
-from smart_engine import format_smart_document, unique_output_path, render_docx_preview
+from smart_engine import (format_smart_document, unique_output_path, render_docx_preview, analyze_document_structure, create_suggestion_copy)
 
 
 class SmartEngineTests(unittest.TestCase):
@@ -96,6 +96,58 @@ class SmartEngineTests(unittest.TestCase):
             Document().save(source)
             with self.assertRaises(ValueError):
                 format_smart_document(source, output, style_profile="unknown")
+
+    def test_student_field_analysis_groups_repeated_student_records(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "students.docx"
+            doc = Document()
+            for label, value in [
+                ("اسم الطالب", "أحمد محمد"),
+                ("الرقم الجامعي", "20270001"),
+                ("القسم", "مدني"),
+                ("الفرقة", "الإعدادية"),
+                ("اسم الطالب", "سارة علي"),
+                ("الرقم الجامعي", "20270002"),
+                ("القسم", "عمارة"),
+                ("الفرقة", "الإعدادية"),
+            ]:
+                doc.add_paragraph(f"{label}: {value}")
+            doc.save(source)
+            result = analyze_document_structure(source)
+            self.assertEqual(result["candidate_count"], 2)
+            self.assertIn("اسم الطالب", result["headers"])
+            self.assertEqual(result["records"][1]["fields"]["الرقم الجامعي"], "20270002")
+
+    def test_suggestion_copy_keeps_original_unchanged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "students.docx"
+            output = Path(tmp) / "students_suggestion.docx"
+            doc = Document()
+            doc.add_paragraph("اسم الطالب: أحمد محمد")
+            doc.add_paragraph("الرقم الجامعي: 20270001")
+            doc.add_paragraph("القسم: مدني")
+            doc.save(source)
+            analysis = analyze_document_structure(source)
+            result = create_suggestion_copy(source, output, analysis)
+            self.assertEqual(result["records"], 1)
+            original = Document(source)
+            suggested = Document(output)
+            self.assertEqual(len(original.tables), 0)
+            self.assertEqual(len(suggested.tables), 1)
+            self.assertIn("أحمد محمد", suggested.tables[0].cell(1, 0).text)
+
+    def test_conversion_uses_selected_profile_without_name_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "labels.docx"
+            output = Path(tmp) / "labels_out.docx"
+            doc = Document()
+            doc.add_paragraph("الاسم: أحمد")
+            doc.add_paragraph("الرقم: 12345")
+            doc.add_paragraph("القسم: مدني")
+            doc.save(source)
+            stats = format_smart_document(source, output, convert_to_tables=True, style_profile="minutes")
+            self.assertEqual(stats["converted_paragraphs"], 3)
+            self.assertTrue(stats["content_verified"])
 
 
 if __name__ == "__main__":
