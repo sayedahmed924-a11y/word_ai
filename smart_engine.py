@@ -6,6 +6,7 @@ to rewrite it. That keeps names, IDs, dates, amounts and decisions unchanged.
 from __future__ import annotations
 
 import re
+from html import escape
 from docx.text.paragraph import Paragraph
 from docx.table import Table
 from pathlib import Path
@@ -205,6 +206,56 @@ def convert_labeled_blocks(doc, rtl=True, minimum_rows=3, maximum_rows=15):
             converted += len(part)
     return converted
 
+
+
+
+def unique_output_path(directory, source_stem):
+    """Return a new output path without overwriting a previous result."""
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    candidate = directory / (source_stem + "_formatted.docx")
+    index = 2
+    while candidate.exists():
+        candidate = directory / (source_stem + "_formatted_" + str(index) + ".docx")
+        index += 1
+    return candidate
+
+
+def render_docx_preview(path, title="معاينة المستند"):
+    """Create a safe, local HTML preview of paragraphs and tables in document order."""
+    doc = Document(str(path))
+    parts = [
+        "<!doctype html><html lang='ar' dir='rtl'><head><meta charset='utf-8'>",
+        "<style>",
+        "body{font-family:Arial,sans-serif;direction:rtl;text-align:right;color:#243447;background:#fff;padding:18px;line-height:1.65}",
+        "h1{font-size:20px;color:#24527a;border-bottom:2px solid #dceaf5;padding-bottom:8px}",
+        "p{margin:7px 0;white-space:pre-wrap}",
+        "table{border-collapse:collapse;width:100%;margin:12px 0;table-layout:auto}",
+        "td,th{border:1px solid #b9c8d5;padding:7px;vertical-align:middle}",
+        "tr:first-child{background:#e8f1f8;font-weight:bold}",
+        ".empty{color:#777;font-style:italic}",
+        "</style></head><body>",
+        "<h1>" + escape(title) + "</h1>",
+    ]
+    for block in doc.element.body.iterchildren():
+        if block.tag.endswith("}p"):
+            paragraph = Paragraph(block, doc)
+            value = paragraph.text
+            if value.strip():
+                parts.append("<p>" + escape(value).replace("\n", "<br>") + "</p>")
+            else:
+                parts.append("<p>&nbsp;</p>")
+        elif block.tag.endswith("}tbl"):
+            table = Table(block, doc)
+            parts.append("<table>")
+            for row in table.rows:
+                parts.append("<tr>")
+                for cell in row.cells:
+                    parts.append("<td>" + escape(cell.text).replace("\n", "<br>") + "</td>")
+                parts.append("</tr>")
+            parts.append("</table>")
+    parts.append("</body></html>")
+    return "".join(parts)
 
 def format_smart_document(source, destination, rtl=True, format_tables=True, convert_to_tables=False):
     source = Path(source)

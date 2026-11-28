@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from docx import Document
 
-from smart_engine import format_smart_document
+from smart_engine import format_smart_document, unique_output_path, render_docx_preview
 
 
 class SmartEngineTests(unittest.TestCase):
@@ -53,6 +53,26 @@ class SmartEngineTests(unittest.TestCase):
             self.assertTrue(stats["content_verified"])
             self.assertGreaterEqual(len(result.tables), 1)
             self.assertIn("أحمد محمد", result.tables[-1].cell(0, 1).text)
+
+    def test_unique_output_path_does_not_overwrite_existing_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = unique_output_path(tmp, "sample")
+            first.write_text("keep", encoding="utf-8")
+            second = unique_output_path(tmp, "sample")
+            self.assertNotEqual(first, second)
+            self.assertEqual(first.read_text(encoding="utf-8"), "keep")
+
+    def test_preview_escapes_document_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "preview.docx"
+            doc = Document()
+            doc.add_paragraph("<script>alert('x')</script>")
+            doc.add_paragraph("اسم الطالب: أحمد")
+            doc.save(source)
+            html = render_docx_preview(source)
+            self.assertIn("&lt;script&gt;", html)
+            self.assertNotIn("<script>", html)
+            self.assertIn("أحمد", html)
 
 
 if __name__ == "__main__":
