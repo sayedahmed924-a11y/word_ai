@@ -74,6 +74,29 @@ class SmartEngineTests(unittest.TestCase):
             self.assertNotIn("<script>", html)
             self.assertIn("أحمد", html)
 
+    def test_auto_style_profile_for_minutes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "minutes.docx"
+            output = Path(tmp) / "minutes_out.docx"
+            doc = Document()
+            doc.add_paragraph("محضر اجتماع")
+            doc.add_paragraph("الحضور: أحمد")
+            doc.add_paragraph("جدول الأعمال: مناقشة النتائج")
+            doc.add_paragraph("التوصيات: استكمال المراجعة")
+            doc.save(source)
+            stats = format_smart_document(source, output)
+            self.assertEqual(stats["document_type"], "محضر اجتماع")
+            self.assertEqual(stats["style_profile"], "محضر اجتماع")
+            self.assertTrue(stats["content_verified"])
+
+    def test_rejects_unknown_style_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "input.docx"
+            output = Path(tmp) / "output.docx"
+            Document().save(source)
+            with self.assertRaises(ValueError):
+                format_smart_document(source, output, style_profile="unknown")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -35,6 +35,34 @@ DOCUMENT_TYPES = {
 }
 
 
+STYLE_PROFILES = {
+    "official": {
+        "label": "مستند رسمي",
+        "font_size": 12, "title_size": 18, "heading_size": 14,
+        "space_after": 7, "line_spacing": 1.18,
+        "margin": 2.2, "accent": (31, 78, 121), "table_fill": "DCEAF5",
+    },
+    "report": {
+        "label": "تقرير إداري",
+        "font_size": 11, "title_size": 20, "heading_size": 14,
+        "space_after": 7, "line_spacing": 1.2,
+        "margin": 2.0, "accent": (36, 91, 130), "table_fill": "E4EFF7",
+    },
+    "minutes": {
+        "label": "محضر اجتماع",
+        "font_size": 11, "title_size": 17, "heading_size": 13,
+        "space_after": 5, "line_spacing": 1.12,
+        "margin": 1.8, "accent": (65, 82, 105), "table_fill": "E9EDF2",
+    },
+    "data": {
+        "label": "كشف بيانات",
+        "font_size": 10, "title_size": 16, "heading_size": 12,
+        "space_after": 3, "line_spacing": 1.05,
+        "margin": 1.4, "accent": (38, 99, 92), "table_fill": "E2F0ED",
+    },
+}
+
+
 def _set_rtl(paragraph):
     ppr = paragraph._p.get_or_add_pPr()
     bidi = ppr.find(qn("w:bidi"))
@@ -194,13 +222,13 @@ def convert_labeled_blocks(doc, rtl=True, minimum_rows=3, maximum_rows=15):
                     cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
                     _borders(cell)
                     if row_index == 0:
-                        _shade(cell, "DCEAF5")
+                        _shade(cell, profile["table_fill"])
                     for paragraph in cell.paragraphs:
                         if rtl:
                             _set_rtl(paragraph)
                         for run in paragraph.runs:
                             _font(run, 10, row_index == 0,
-                                  (31, 78, 121) if row_index == 0 else None)
+                                  profile["accent"] if row_index == 0 else None)
             for paragraph, _ in part:
                 paragraph._element.getparent().remove(paragraph._element)
             converted += len(part)
@@ -257,7 +285,7 @@ def render_docx_preview(path, title="معاينة المستند"):
     parts.append("</body></html>")
     return "".join(parts)
 
-def format_smart_document(source, destination, rtl=True, format_tables=True, convert_to_tables=False):
+def format_smart_document(source, destination, rtl=True, format_tables=True, convert_to_tables=False, style_profile="auto"):
     source = Path(source)
     destination = Path(destination)
     if source.suffix.lower() != ".docx":
@@ -268,22 +296,33 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     doc = Document(str(source))
     before = _content_signature(doc)
     kind = _document_type(doc)
+    if style_profile == "auto":
+        style_profile = {
+            "محضر اجتماع": "minutes",
+            "كشف بيانات": "data",
+            "مستند مالي": "data",
+            "تقرير إداري": "report",
+        }.get(kind, "official")
+    if style_profile not in STYLE_PROFILES:
+        raise ValueError("قالب التنسيق المحدد غير معروف.")
+    profile = STYLE_PROFILES[style_profile]
     stats = {
         "paragraphs": len(doc.paragraphs),
         "headings": 0,
         "tables": len(doc.tables),
         "list_items": 0,
         "document_type": kind,
+        "style_profile": profile["label"],
         "content_verified": False,
         "converted_paragraphs": 0,
         "warnings": [],
     }
 
     for section in doc.sections:
-        section.top_margin = Cm(1.9)
-        section.bottom_margin = Cm(1.9)
-        section.left_margin = Cm(2.0)
-        section.right_margin = Cm(2.0)
+        section.top_margin = Cm(profile["margin"])
+        section.bottom_margin = Cm(profile["margin"])
+        section.left_margin = Cm(profile["margin"])
+        section.right_margin = Cm(profile["margin"])
 
     for style_name in ("Normal", "Body Text"):
         try:
@@ -291,7 +330,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             style.font.name = "Arial"
             style._element.rPr.rFonts.set(qn("w:eastAsia"), "Arial")
             style._element.rPr.rFonts.set(qn("w:cs"), "Arial")
-            style.font.size = Pt(11)
+            style.font.size = Pt(profile["font_size"])
         except Exception:
             pass
 
@@ -300,8 +339,8 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         text = _clean(paragraph.text)
         if rtl:
             _set_rtl(paragraph)
-        paragraph.paragraph_format.space_after = Pt(5)
-        paragraph.paragraph_format.line_spacing = 1.12
+        paragraph.paragraph_format.space_after = Pt(profile["space_after"])
+        paragraph.paragraph_format.line_spacing = profile["line_spacing"]
         if not text:
             continue
         nonempty_index += 1
@@ -313,22 +352,22 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             paragraph.paragraph_format.space_after = Pt(14)
             paragraph.paragraph_format.keep_with_next = True
             for run in paragraph.runs:
-                _font(run, 17, True, (31, 78, 121))
+                _font(run, profile["title_size"], True, profile["accent"])
         elif is_heading:
             stats["headings"] += 1
             paragraph.paragraph_format.space_before = Pt(11)
             paragraph.paragraph_format.space_after = Pt(6)
             paragraph.paragraph_format.keep_with_next = True
             for run in paragraph.runs:
-                _font(run, 13, True, (31, 78, 121))
+                _font(run, profile["heading_size"], True, profile["accent"])
         elif is_list:
             stats["list_items"] += 1
             paragraph.paragraph_format.right_indent = Cm(0.35)
             for run in paragraph.runs:
-                _font(run, 11)
+                _font(run, profile["font_size"])
         else:
             for run in paragraph.runs:
-                _font(run, 11)
+                _font(run, profile["font_size"])
 
     if convert_to_tables:
         stats["converted_paragraphs"] = convert_labeled_blocks(doc, rtl=rtl)
