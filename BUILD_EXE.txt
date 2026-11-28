@@ -1,0 +1,2 @@
+# PyInstaller build helper
+# Run: pyinstaller --noconfirm --windowed --onedir --name WordAIFormatter word_ai_formatter.py
