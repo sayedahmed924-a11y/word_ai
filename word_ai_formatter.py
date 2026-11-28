@@ -21,7 +21,7 @@ except ImportError:
     print("PySide6 is not installed. Run: pip install -r requirements.txt")
     raise
 
-APP_NAME = "Word AI Formatter - Offline"
+APP_NAME = "Word AI Formatter - Offline 2.0"
 
 def set_cell_shading(cell, fill="DCE6F1"):
     tcPr = cell._tc.get_or_add_tcPr()
@@ -86,86 +86,8 @@ def is_list_item(text):
     return bool(re.match(r"^\s*([•●▪\-–]|\d+[\.\)]|[٠-٩]+[\.\)])\s+", text))
 
 def format_document(source, destination, rtl=True, tables=True):
-    doc = Document(source)
-    stats = {"paragraphs": len(doc.paragraphs), "headings": 0, "tables": len(doc.tables), "list_items": 0}
-    section = doc.sections[0] if doc.sections else None
-    if section:
-        section.top_margin = Cm(2.0)
-        section.bottom_margin = Cm(2.0)
-        section.left_margin = Cm(2.0)
-        section.right_margin = Cm(2.0)
-
-    # Base styles
-    for style_name in ("Normal", "Body Text"):
-        try:
-            st = doc.styles[style_name]
-            st.font.name = "Arial"
-            st._element.rPr.rFonts.set(qn("w:eastAsia"), "Arial")
-            st.font.size = Pt(12)
-        except Exception:
-            pass
-
-    for p in doc.paragraphs:
-        text = p.text.strip()
-        if rtl:
-            set_paragraph_rtl(p)
-        p.paragraph_format.space_after = Pt(6)
-        p.paragraph_format.line_spacing = 1.15
-        if not text:
-            continue
-        if is_heading(text):
-            stats["headings"] += 1
-            p.paragraph_format.space_before = Pt(12)
-            p.paragraph_format.space_after = Pt(7)
-            p.paragraph_format.keep_with_next = True
-            for run in p.runs:
-                set_run_font(run, size=15, bold=True, color=(31, 78, 121))
-        elif is_list_item(text):
-            stats["list_items"] += 1
-            p.paragraph_format.right_indent = Cm(0.35)
-            for run in p.runs:
-                set_run_font(run, size=11)
-        else:
-            for run in p.runs:
-                set_run_font(run, size=12)
-        # preserve existing emphasis where possible; only set font properties
-
-    if tables:
-        for table in doc.tables:
-            table.alignment = WD_TABLE_ALIGNMENT.CENTER
-            table.style = "Table Grid"
-            for ri, row in enumerate(table.rows):
-                for cell in row.cells:
-                    cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
-                    set_cell_border(cell)
-                    if ri == 0:
-                        set_cell_shading(cell, "D9EAF7")
-                    for p in cell.paragraphs:
-                        if rtl:
-                            set_paragraph_rtl(p)
-                        p.paragraph_format.space_after = Pt(3)
-                        for run in p.runs:
-                            set_run_font(run, size=10.5, bold=(ri == 0),
-                                         color=(31, 78, 121) if ri == 0 else None)
-
-    # Header / footer, without deleting existing text
-    for sec in doc.sections:
-        if sec.header and not any(p.text.strip() for p in sec.header.paragraphs):
-            hp = sec.header.paragraphs[0]
-            hp.text = "مستند منسق بواسطة Word AI Formatter"
-            if rtl: set_paragraph_rtl(hp)
-            for r in hp.runs: set_run_font(r, size=9, color=(100, 100, 100))
-        if sec.footer:
-            fp = sec.footer.paragraphs[0]
-            if not fp.text.strip():
-                fp.text = "نسخة منسقة — يُرجى مراجعة البيانات قبل الاعتماد"
-                if rtl: set_paragraph_rtl(fp)
-                for r in fp.runs: set_run_font(r, size=8, color=(120, 120, 120))
-
-    doc.core_properties.title = doc.core_properties.title or "مستند منسق"
-    doc.core_properties.comments = "تم تنسيق المستند آليًا مع الحفاظ على النصوص الأصلية قدر الإمكان."
-    doc.save(destination)
-    return stats
+    from smart_engine import format_smart_document
+    return format_smart_document(source, destination, rtl=rtl, format_tables=tables)
 
 class MainWindow(QMainWindow):
     def __init__(self):
