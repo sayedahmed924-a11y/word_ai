@@ -1,0 +1,263 @@
+"""Lightweight offline semantic formatting engine for Arabic/English DOCX files.
+
+This module deliberately formats existing content instead of asking a small model
+to rewrite it. That keeps names, IDs, dates, amounts and decisions unchanged.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from docx import Document
+from docx.shared import Cm, Pt, RGBColor
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+
+ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩"
+HEADING_WORDS = (
+    "مقدمة", "تمهيد", "الخاتمة", "النتائج", "التوصيات", "المرفقات",
+    "الهدف", "الأهداف", "النطاق", "الإجراءات", "المتطلبات", "الملاحظات",
+    "أولاً", "ثانياً", "ثالثاً", "رابعاً", "خامساً", "سادساً",
+    "سابعاً", "ثامناً", "تاسعاً", "عاشراً", "الباب", "الفصل", "القسم",
+    "المادة", "الملحق", "بيانات الطالب", "بيانات الرسوم",
+)
+DOCUMENT_TYPES = {
+    "تقرير إداري": ("تقرير", "ملخص", "توصيات", "نتائج", "الإجراءات"),
+    "مستند شؤون طلاب": ("الطالب", "الطلاب", "الفرقة", "القسم", "القيد", "النتيجة", "الرسوم"),
+    "محضر اجتماع": ("محضر", "اجتماع", "الحضور", "جدول الأعمال", "التوصيات"),
+    "كشف بيانات": ("الاسم", "الرقم", "الرقم الجامعي", "المجموع", "التقدير"),
+    "مستند مالي": ("رسوم", "مبلغ", "إجمالي", "خصم", "مدفوع", "متبقي", "جنيه"),
+    "مستند عام": (),
+}
+
+
+def _set_rtl(paragraph):
+    ppr = paragraph._p.get_or_add_pPr()
+    bidi = ppr.find(qn("w:bidi"))
+    if bidi is None:
+        bidi = OxmlElement("w:bidi")
+        ppr.append(bidi)
+    bidi.set(qn("w:val"), "1")
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+
+
+def _font(run, size=11, bold=None, color=None):
+    run.font.name = "Arial"
+    rpr = run._element.get_or_add_rPr()
+    fonts = rpr.rFonts
+    if fonts is None:
+        fonts = OxmlElement("w:rFonts")
+        rpr.insert(0, fonts)
+    for key in ("ascii", "hAnsi", "cs", "eastAsia"):
+        fonts.set(qn("w:" + key), "Arial")
+    run.font.size = Pt(size)
+    if bold is not None:
+        run.bold = bold
+    if color:
+        run.font.color.rgb = RGBColor(*color)
+
+
+def _shade(cell, fill):
+    tcpr = cell._tc.get_or_add_tcPr()
+    shd = tcpr.find(qn("w:shd"))
+    if shd is None:
+        shd = OxmlElement("w:shd")
+        tcpr.append(shd)
+    shd.set(qn("w:fill"), fill)
+
+
+def _borders(cell):
+    tcpr = cell._tc.get_or_add_tcPr()
+    borders = tcpr.first_child_found_in("w:tcBorders")
+    if borders is None:
+        borders = OxmlElement("w:tcBorders")
+        tcpr.append(borders)
+    for edge in ("top", "left", "bottom", "right", "insideH", "insideV"):
+        tag = "w:" + edge
+        el = borders.find(qn(tag))
+        if el is None:
+            el = OxmlElement(tag)
+            borders.append(el)
+        el.set(qn("w:val"), "single")
+        el.set(qn("w:sz"), "5")
+        el.set(qn("w:color"), "C6D2DC")
+
+
+def _clean(text):
+    return re.sub(r"\s+", " ", (text or "")).strip()
+
+
+def _looks_heading(text):
+    s = _clean(text)
+    if not s or len(s) > 100:
+        return False
+    if re.match(r"^(الباب|الفصل|القسم|المادة|الملحق)\s*[\d٠-٩]*", s):
+        return True
+    if re.match(r"^(أولاً|ثانياً|ثالثاً|رابعاً|خامساً|سادساً|سابعاً|ثامناً|تاسعاً|عاشراً)\b", s):
+        return True
+    if re.match(r"^[\d٠-٩]+(?:[.)\-ـ])\s*\S", s) and len(s) <= 85:
+        return True
+    if s.endswith(":") and len(s) <= 70:
+        return True
+    low = s.casefold()
+    if any(low == word.casefold() or low.startswith(word.casefold() + " ") for word in HEADING_WORDS):
+        return True
+    # Short standalone labels are headings only if they contain no sentence punctuation.
+    if len(s.split()) <= 5 and len(s) <= 42 and not re.search(r"[،؛.!؟]", s):
+        if s.endswith(("؟", ".")):
+            return False
+        return bool(re.search(r"[\u0600-\u06FF]", s)) and not re.search(r"\d{4,}", s)
+    return False
+
+
+def _document_type(doc):
+    chunks = [_clean(p.text) for p in doc.paragraphs if _clean(p.text)]
+    for table in doc.tables:
+        for row in table.rows:
+            chunks.extend(_clean(c.text) for c in row.cells if _clean(c.text))
+    text = " ".join(chunks).casefold()
+    scores = {}
+    for kind, words in DOCUMENT_TYPES.items():
+        scores[kind] = sum(1 for word in words if word.casefold() in text)
+    best = max(scores, key=scores.get)
+    return best if scores[best] >= 2 else "مستند عام"
+
+
+def _content_snapshot(doc):
+    """Collect all paragraph and table-cell text in document order for safety comparison."""
+    values = []
+    for p in doc.paragraphs:
+        values.append(p.text)
+    for table in doc.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                values.append(cell.text)
+    return values
+
+
+def format_smart_document(source, destination, rtl=True, format_tables=True):
+    source = Path(source)
+    destination = Path(destination)
+    if source.suffix.lower() != ".docx":
+        raise ValueError("هذه النسخة تدعم ملفات DOCX فقط، ولا تدعم DOC القديم.")
+    if source.resolve() == destination.resolve():
+        raise ValueError("يجب حفظ الناتج في ملف جديد حتى لا يتغير الملف الأصلي.")
+
+    doc = Document(str(source))
+    before = _content_snapshot(doc)
+    kind = _document_type(doc)
+    stats = {
+        "paragraphs": len(doc.paragraphs),
+        "headings": 0,
+        "tables": len(doc.tables),
+        "list_items": 0,
+        "document_type": kind,
+        "content_verified": False,
+        "warnings": [],
+    }
+
+    for section in doc.sections:
+        section.top_margin = Cm(1.9)
+        section.bottom_margin = Cm(1.9)
+        section.left_margin = Cm(2.0)
+        section.right_margin = Cm(2.0)
+
+    for style_name in ("Normal", "Body Text"):
+        try:
+            style = doc.styles[style_name]
+            style.font.name = "Arial"
+            style._element.rPr.rFonts.set(qn("w:eastAsia"), "Arial")
+            style._element.rPr.rFonts.set(qn("w:cs"), "Arial")
+            style.font.size = Pt(11)
+        except Exception:
+            pass
+
+    nonempty_index = 0
+    for paragraph in doc.paragraphs:
+        text = _clean(paragraph.text)
+        if rtl:
+            _set_rtl(paragraph)
+        paragraph.paragraph_format.space_after = Pt(5)
+        paragraph.paragraph_format.line_spacing = 1.12
+        if not text:
+            continue
+        nonempty_index += 1
+        is_title = nonempty_index == 1 and len(text) <= 100
+        is_heading = _looks_heading(text)
+        is_list = bool(re.match(r"^\s*([•●▪◦\-–]|\d+[.)]|[٠-٩]+[.)])\s+", text))
+        if is_title:
+            paragraph.paragraph_format.space_before = Pt(5)
+            paragraph.paragraph_format.space_after = Pt(14)
+            paragraph.paragraph_format.keep_with_next = True
+            for run in paragraph.runs:
+                _font(run, 17, True, (31, 78, 121))
+        elif is_heading:
+            stats["headings"] += 1
+            paragraph.paragraph_format.space_before = Pt(11)
+            paragraph.paragraph_format.space_after = Pt(6)
+            paragraph.paragraph_format.keep_with_next = True
+            for run in paragraph.runs:
+                _font(run, 13, True, (31, 78, 121))
+        elif is_list:
+            stats["list_items"] += 1
+            paragraph.paragraph_format.right_indent = Cm(0.35)
+            for run in paragraph.runs:
+                _font(run, 11)
+        else:
+            for run in paragraph.runs:
+                _font(run, 11)
+
+    if format_tables:
+        for table in doc.tables:
+            table.alignment = WD_TABLE_ALIGNMENT.CENTER
+            try:
+                table.style = "Table Grid"
+            except Exception:
+                pass
+            for row_index, row in enumerate(table.rows):
+                for cell in row.cells:
+                    cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+                    _borders(cell)
+                    if row_index == 0:
+                        _shade(cell, "DCEAF5")
+                    for paragraph in cell.paragraphs:
+                        if rtl:
+                            _set_rtl(paragraph)
+                        paragraph.paragraph_format.space_after = Pt(2)
+                        for run in paragraph.runs:
+                            _font(run, 10, row_index == 0,
+                                  (31, 78, 121) if row_index == 0 else None)
+
+    # Add only a footer to an empty footer paragraph; never overwrite existing text.
+    for section in doc.sections:
+        footer = section.footer
+        if footer and footer.paragraphs and not any(p.text.strip() for p in footer.paragraphs):
+            p = footer.paragraphs[0]
+            p.text = "نسخة منسقة آليًا — يرجى مراجعة البيانات قبل الاعتماد"
+            if rtl:
+                _set_rtl(p)
+            for run in p.runs:
+                _font(run, 8, False, (110, 110, 110))
+
+    doc.core_properties.comments = (
+        "تم تطبيق تنسيق محلي دون إعادة صياغة النصوص أو تغيير القيم. "
+        "يجب مراجعة الملف قبل الاعتماد الرسمي."
+    )
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    doc.save(str(destination))
+
+    check = Document(str(destination))
+    after = _content_snapshot(check)
+    stats["content_verified"] = before == after
+    if not stats["content_verified"]:
+        stats["warnings"].append(
+            "اختلف استخراج النص بعد الحفظ؛ راجع المستندين يدويًا قبل الاعتماد."
+        )
+    stats["warnings"].append(
+        "تم تنسيق المحتوى الموجود فقط. لم تتم إعادة صياغة الفقرات أو تحويلها تلقائيًا إلى جداول."
+    )
+    stats["warnings"].append(
+        "قد لا تحتفظ python-docx بكل خصائص Word المتقدمة مثل SmartArt والماكرو وبعض الأشكال والحقول."
+    )
+    return stats
