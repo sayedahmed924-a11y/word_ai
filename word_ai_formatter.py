@@ -1,5 +1,5 @@
 
-import sys, re, shutil
+import sys, re, shutil, webbrowser, tempfile
 from pathlib import Path
 from datetime import datetime
 
@@ -14,7 +14,7 @@ try:
     from PySide6.QtWidgets import (
         QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
         QLabel, QPushButton, QFileDialog, QLineEdit, QTextEdit, QProgressBar,
-        QMessageBox, QGroupBox, QCheckBox
+        QMessageBox, QGroupBox, QCheckBox, QSplitter
     )
     from PySide6.QtCore import Qt
 except ImportError:
@@ -146,8 +146,16 @@ class MainWindow(QMainWindow):
         self.run_btn.clicked.connect(self.run_format)
         self.open_btn = QPushButton("فتح مجلد الناتج")
         self.open_btn.clicked.connect(self.open_output_folder)
+        self.preview_before_btn = QPushButton("معاينة الأصل")
+        self.preview_before_btn.setEnabled(False)
+        self.preview_before_btn.clicked.connect(self.preview_original)
+        self.preview_after_btn = QPushButton("معاينة الناتج")
+        self.preview_after_btn.setEnabled(False)
+        self.preview_after_btn.clicked.connect(self.preview_formatted)
         buttons.addWidget(self.run_btn)
         buttons.addWidget(self.open_btn)
+        buttons.addWidget(self.preview_before_btn)
+        buttons.addWidget(self.preview_after_btn)
         layout.addLayout(buttons)
 
         layout.addWidget(QLabel("تقرير التحليل"))
@@ -155,6 +163,7 @@ class MainWindow(QMainWindow):
         self.report.setReadOnly(True)
         self.report.setPlaceholderText("سيظهر هنا ملخص المستند بعد التنسيق.")
         layout.addWidget(self.report, 1)
+        self.last_output = None
 
         note = QLabel("تنبيه: تحويل الفقرات إلى جداول اختياري ويعمل فقط مع مجموعات واضحة بصيغة (عنوان: قيمة). راجع الملف الناتج قبل استخدامه رسميًا.")
         note.setWordWrap(True)
@@ -167,6 +176,7 @@ class MainWindow(QMainWindow):
             self.source = path
             self.path.setText(path)
             self.run_btn.setEnabled(True)
+            self.preview_before_btn.setEnabled(True)
             self.status.setText("تم اختيار الملف. اضغط تحليل وتنسيق.")
 
     def run_format(self):
@@ -177,11 +187,14 @@ class MainWindow(QMainWindow):
             src = Path(self.source)
             out_dir = src.parent / "WordAI_Output"
             out_dir.mkdir(exist_ok=True)
-            destination = out_dir / f"{src.stem}_formatted.docx"
+            from smart_engine import unique_output_path
+            destination = unique_output_path(out_dir, src.stem)
             self.status.setText("جارٍ تحليل المستند وتنسيقه...")
             QApplication.processEvents()
             stats = format_document(self.source, destination, self.rtl.isChecked(), self.tables.isChecked(), self.convert_tables.isChecked())
             self.progress.setValue(100)
+            self.last_output = str(destination)
+            self.preview_after_btn.setEnabled(True)
             self.status.setText(f"اكتمل التنسيق: {destination}")
             self.report.setPlainText(
                 f"نتيجة المعالجة\n"
@@ -202,6 +215,27 @@ class MainWindow(QMainWindow):
             self.progress.setValue(0)
             QMessageBox.critical(self, "خطأ", f"تعذر تنسيق الملف:\n{e}")
             self.status.setText("حدث خطأ أثناء المعالجة.")
+
+
+    def _show_preview(self, path, title):
+        if not path or not Path(path).exists():
+            QMessageBox.warning(self, "المعاينة", "لم يتم العثور على ملف صالح للمعاينة.")
+            return
+        try:
+            from smart_engine import render_docx_preview
+            preview_dir = Path(tempfile.gettempdir()) / "WordAIFormatterPreview"
+            preview_dir.mkdir(exist_ok=True)
+            html_path = preview_dir / (("original" if title == "معاينة المستند الأصلي" else "formatted") + ".html")
+            html_path.write_text(render_docx_preview(path, title), encoding="utf-8")
+            webbrowser.open(html_path.resolve().as_uri())
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذر عرض المعاينة", str(exc))
+
+    def preview_original(self):
+        self._show_preview(self.source, "معاينة المستند الأصلي")
+
+    def preview_formatted(self):
+        self._show_preview(self.last_output, "معاينة المستند الناتج")
 
     def open_output_folder(self):
         if self.source:
