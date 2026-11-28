@@ -6,7 +6,8 @@ to rewrite it. That keeps names, IDs, dates, amounts and decisions unchanged.
 from __future__ import annotations
 
 import re
-from collections import Counter
+from docx.text.paragraph import Paragraph
+from docx.table import Table
 from pathlib import Path
 from docx import Document
 from docx.shared import Cm, Pt, RGBColor
@@ -138,13 +139,17 @@ def _content_snapshot(doc):
 
 
 def _content_signature(doc):
-    """Compare all words, numbers and punctuation regardless of paragraph/table layout."""
-    chunks = [p.text for p in doc.paragraphs]
-    for table in doc.tables:
-        for row in table.rows:
-            for cell in row.cells:
-                chunks.append(cell.text)
-    return Counter(re.findall(r"\w+|[^\w\s]", " ".join(chunks), flags=re.UNICODE))
+    """Return ordered text tokens while respecting paragraph/table document order."""
+    chunks = []
+    for block in doc.element.body.iterchildren():
+        if block.tag.endswith("}p"):
+            chunks.append(Paragraph(block, doc).text)
+        elif block.tag.endswith("}tbl"):
+            table = Table(block, doc)
+            for row in table.rows:
+                for cell in row.cells:
+                    chunks.append(cell.text)
+    return re.findall(r"\w+|[^\w\s]", " ".join(chunks), flags=re.UNICODE)
 
 
 def _parse_label_value(text):
