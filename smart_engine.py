@@ -6,6 +6,7 @@ to rewrite it. That keeps names, IDs, dates, amounts and decisions unchanged.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from pathlib import Path
 from docx import Document
 from docx.shared import Cm, Pt, RGBColor
@@ -136,7 +137,71 @@ def _content_snapshot(doc):
     return values
 
 
-def format_smart_document(source, destination, rtl=True, format_tables=True):
+def _content_signature(doc):
+    """Compare all words, numbers and punctuation regardless of paragraph/table layout."""
+    chunks = [p.text for p in doc.paragraphs]
+    for table in doc.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                chunks.append(cell.text)
+    return Counter(re.findall(r"\w+|[^\w\s]", " ".join(chunks), flags=re.UNICODE))
+
+
+def _parse_label_value(text):
+    raw = (text or "").strip()
+    match = re.match(r"^(.{2,35}?)([:：=])\s*(.{1,180})$", raw)
+    if not match or re.search(r"https?://|www\.", raw, flags=re.I):
+        return None
+    label, separator, value = match.groups()
+    return (label.rstrip() + separator, value.strip()) if value.strip() else None
+
+
+def convert_labeled_blocks(doc, rtl=True, minimum_rows=3, maximum_rows=15):
+    """Convert only consecutive, unambiguous 'label: value' paragraphs."""
+    groups, current = [], []
+    for paragraph in list(doc.paragraphs):
+        pair = _parse_label_value(paragraph.text)
+        if pair:
+            current.append((paragraph, pair))
+        else:
+            if len(current) >= minimum_rows:
+                groups.append(current)
+            current = []
+    if len(current) >= minimum_rows:
+        groups.append(current)
+
+    converted = 0
+    for group in groups:
+        for offset in range(0, len(group), maximum_rows):
+            part = group[offset:offset + maximum_rows]
+            if len(part) < minimum_rows:
+                continue
+            anchor = part[0][0]
+            table = doc.add_table(rows=0, cols=2)
+            table.style = "Table Grid"
+            table.alignment = WD_TABLE_ALIGNMENT.CENTER
+            anchor._p.addprevious(table._tbl)
+            for row_index, (_, pair) in enumerate(part):
+                cells = table.add_row().cells
+                cells[0].text, cells[1].text = pair
+                for cell in cells:
+                    cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+                    _borders(cell)
+                    if row_index == 0:
+                        _shade(cell, "DCEAF5")
+                    for paragraph in cell.paragraphs:
+                        if rtl:
+                            _set_rtl(paragraph)
+                        for run in paragraph.runs:
+                            _font(run, 10, row_index == 0,
+                                  (31, 78, 121) if row_index == 0 else None)
+            for paragraph, _ in part:
+                paragraph._element.getparent().remove(paragraph._element)
+            converted += len(part)
+    return converted
+
+
+def format_smart_document(source, destination, rtl=True, format_tables=True, convert_to_tables=False):
     source = Path(source)
     destination = Path(destination)
     if source.suffix.lower() != ".docx":
@@ -145,7 +210,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True):
         raise ValueError("يجب حفظ الناتج في ملف جديد حتى لا يتغير الملف الأصلي.")
 
     doc = Document(str(source))
-    before = _content_snapshot(doc)
+    before = _content_signature(doc)
     kind = _document_type(doc)
     stats = {
         "paragraphs": len(doc.paragraphs),
@@ -154,6 +219,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True):
         "list_items": 0,
         "document_type": kind,
         "content_verified": False,
+        "converted_paragraphs": 0,
         "warnings": [],
     }
 
@@ -208,6 +274,9 @@ def format_smart_document(source, destination, rtl=True, format_tables=True):
             for run in paragraph.runs:
                 _font(run, 11)
 
+    if convert_to_tables:
+        stats["converted_paragraphs"] = convert_labeled_blocks(doc, rtl=rtl)
+
     if format_tables:
         for table in doc.tables:
             table.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -248,14 +317,15 @@ def format_smart_document(source, destination, rtl=True, format_tables=True):
     doc.save(str(destination))
 
     check = Document(str(destination))
-    after = _content_snapshot(check)
+    after = _content_signature(check)
     stats["content_verified"] = before == after
     if not stats["content_verified"]:
         stats["warnings"].append(
             "اختلف استخراج النص بعد الحفظ؛ راجع المستندين يدويًا قبل الاعتماد."
         )
     stats["warnings"].append(
-        "تم تنسيق المحتوى الموجود فقط. لم تتم إعادة صياغة الفقرات أو تحويلها تلقائيًا إلى جداول."
+        "تم تحويل مجموعات العناوين والقيم الواضحة فقط عند تفعيل الخيار؛ راجع ملاءمة الجداول الناتجة."
+        if convert_to_tables else "لم يتم تحويل الفقرات إلى جداول لأن الخيار غير مفعّل."
     )
     stats["warnings"].append(
         "قد لا تحتفظ python-docx بكل خصائص Word المتقدمة مثل SmartArt والماكرو وبعض الأشكال والحقول."
