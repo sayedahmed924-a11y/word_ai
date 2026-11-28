@@ -14,7 +14,7 @@ try:
     from PySide6.QtWidgets import (
         QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
         QLabel, QPushButton, QFileDialog, QLineEdit, QTextEdit, QProgressBar,
-        QMessageBox, QGroupBox, QCheckBox, QSplitter
+        QMessageBox, QGroupBox, QCheckBox, QComboBox
     )
     from PySide6.QtCore import Qt
 except ImportError:
@@ -85,9 +85,9 @@ def is_heading(text):
 def is_list_item(text):
     return bool(re.match(r"^\s*([•●▪\-–]|\d+[\.\)]|[٠-٩]+[\.\)])\s+", text))
 
-def format_document(source, destination, rtl=True, tables=True, convert_to_tables=False):
+def format_document(source, destination, rtl=True, tables=True, convert_to_tables=False, style_profile="auto"):
     from smart_engine import format_smart_document
-    return format_smart_document(source, destination, rtl=rtl, format_tables=tables, convert_to_tables=convert_to_tables)
+    return format_smart_document(source, destination, rtl=rtl, format_tables=tables, convert_to_tables=convert_to_tables, style_profile=style_profile)
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -131,6 +131,14 @@ class MainWindow(QMainWindow):
         ol.addWidget(self.rtl)
         ol.addWidget(self.tables)
         ol.addWidget(self.convert_tables)
+        self.profile = QComboBox()
+        self.profile.addItem("اختيار تلقائي حسب نوع المستند", "auto")
+        self.profile.addItem("مستند رسمي", "official")
+        self.profile.addItem("تقرير إداري", "report")
+        self.profile.addItem("محضر اجتماع", "minutes")
+        self.profile.addItem("كشف بيانات / مستند مالي", "data")
+        ol.addWidget(QLabel("قالب التنسيق:"))
+        ol.addWidget(self.profile)
         layout.addWidget(opts)
 
         self.status = QLabel("جاهز — اختر ملف DOCX للبدء.")
@@ -191,7 +199,7 @@ class MainWindow(QMainWindow):
             destination = unique_output_path(out_dir, src.stem)
             self.status.setText("جارٍ تحليل المستند وتنسيقه...")
             QApplication.processEvents()
-            stats = format_document(self.source, destination, self.rtl.isChecked(), self.tables.isChecked(), self.convert_tables.isChecked())
+            stats = format_document(self.source, destination, self.rtl.isChecked(), self.tables.isChecked(), self.convert_tables.isChecked(), self.profile.currentData())
             self.progress.setValue(100)
             self.last_output = str(destination)
             self.preview_after_btn.setEnabled(True)
@@ -205,6 +213,7 @@ class MainWindow(QMainWindow):
                 f"العناصر الشبيهة بالقوائم: {stats['list_items']}\n"
                 f"الفقرات المحولة إلى جداول: {stats['converted_paragraphs']}\n"
                 f"نوع المستند المتوقع: {stats['document_type']}\n"
+                f"قالب التنسيق: {stats['style_profile']}\n"
                 f"مقارنة النص بعد الحفظ: {'مطابق' if stats['content_verified'] else 'يحتاج مراجعة'}\n\n"
                 f"ملف الناتج:\n{destination}\n\n"
                 "ملاحظات المحرك:\n" + "\n".join(stats["warnings"]) + "\n\n"
