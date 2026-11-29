@@ -466,6 +466,21 @@ class MainWindow(QMainWindow):
             self.preview_after_btn.setEnabled(True)
             self.open_html_btn.setEnabled(bool(self.last_html_output and Path(self.last_html_output).exists()))
             self.status.setText(f"اكتمل التنسيق: {destination}")
+            if stats.get("tiny_color_profile_id"):
+                from PySide6.QtWidgets import QMessageBox as FeedbackBox
+                answer = FeedbackBox.question(
+                    self, "تقييم قالب الألوان",
+                    "هل أعجبك تنسيق الألوان المستخدم؟\nنعم: نفضّل هذا القالب أكثر مستقبلًا.\nلا: نقلل فرصة اختياره.",
+                    FeedbackBox.Yes | FeedbackBox.No, FeedbackBox.Yes
+                )
+                try:
+                    from tiny_color_ai import record_style_feedback
+                    record_style_feedback(
+                        stats["tiny_color_profile_id"], stats["document_type"],
+                        answer == FeedbackBox.Yes
+                    )
+                except Exception:
+                    pass
             self.report.setPlainText(
                 f"نتيجة المعالجة\n"
                 f"-------------------------\n"
