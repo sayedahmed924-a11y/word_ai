@@ -63,6 +63,7 @@ def test_docx_format_preserves_text_with_tiny_profile(tmp_path):
     doc.add_paragraph("بيانات الطلاب")
     doc.add_paragraph("اسم الطالب: أحمد")
     doc.add_paragraph("الرقم الجامعي: 12345")
+    doc.add_paragraph("القسم: مدني")
     table = doc.add_table(rows=2, cols=2)
     table.cell(0, 0).text = "الاسم"
     table.cell(0, 1).text = "الرقم"
@@ -73,6 +74,8 @@ def test_docx_format_preserves_text_with_tiny_profile(tmp_path):
     result = format_smart_document(source, output, style_profile="tiny-ai",
                                    tiny_color_db_path=db)
     assert result["content_verified"] is True
+    assert result["tiny_color_profile_id"] is not None
+    assert result["style_profile"] == "قالب شؤون الطلاب"
     formatted = Document(output)
     assert formatted.paragraphs[0].text == "بيانات الطلاب"
     assert formatted.tables[0].cell(1, 1).text == "12345"
