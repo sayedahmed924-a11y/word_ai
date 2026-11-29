@@ -96,18 +96,18 @@ class StyleLearningTests(unittest.TestCase):
     def test_rejects_low_confidence_template_and_uses_category_profile(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            first = root / "first.html"
-            second = root / "second.html"
-            first.write_text(
-                '<style>body{font-size:12pt} h1{font-size:22pt;color:#123456}</style>'
-                '<h1>تقرير</h1><p>فقرة قصيرة</p>',
-                encoding="utf-8"
-            )
-            second.write_text(
-                '<style>body{font-size:10pt} h1{font-size:18pt;color:#654321}</style>'
-                + ''.join(f'<p>فقرة طويلة جدًا رقم {i} تتضمن تفاصيل كثيرة.</p>' for i in range(12)),
-                encoding="utf-8"
-            )
+            first = root / "first.docx"
+            second = root / "second.docx"
+            first_doc = Document()
+            first_doc.add_heading("تقرير", level=1)
+            first_doc.add_paragraph("فقرة قصيرة")
+            first_doc.save(first)
+            second_doc = Document()
+            second_doc.add_heading("تقرير مطول", level=1)
+            for i in range(12):
+                second_doc.add_paragraph(f"فقرة طويلة جدًا رقم {i} تتضمن تفاصيل كثيرة.")
+            second_doc.add_table(rows=4, cols=3)
+            second_doc.save(second)
             library = root / "styles.json"
             profile = train_style_profile(
                 [first, second], "ملف الثقة", library,
