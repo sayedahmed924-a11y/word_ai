@@ -176,9 +176,12 @@ class MainWindow(QMainWindow):
         self.rebuild_btn = QPushButton("مراجعة وإعادة بناء المستند")
         self.rebuild_btn.setEnabled(False)
         self.rebuild_btn.clicked.connect(self.review_and_rebuild)
-        self.train_btn = QPushButton("تدريب من نماذج Word / HTML")
+        self.train_btn = QPushButton("تدريب من ملفات Word / HTML")
         self.train_btn.clicked.connect(self.train_from_examples)
+        self.train_folder_btn = QPushButton("تدريب من مجلد HTML كامل")
+        self.train_folder_btn.clicked.connect(self.train_from_html_folder)
         buttons.addWidget(self.train_btn)
+        buttons.addWidget(self.train_folder_btn)
         buttons.addWidget(self.run_btn)
         buttons.addWidget(self.open_btn)
         buttons.addWidget(self.preview_before_btn)
@@ -226,21 +229,34 @@ class MainWindow(QMainWindow):
             self.status.setText(f"تعذر تحميل مكتبة الأنماط: {exc}")
 
     def train_from_examples(self):
-        from PySide6.QtWidgets import QInputDialog
         paths, _ = QFileDialog.getOpenFileNames(
             self, "اختر نماذج Word أو HTML المنسقة للتدريب", "",
             "نماذج المستندات (*.docx *.html *.htm);;Word (*.docx);;HTML (*.html *.htm);;All Files (*)"
         )
-        if not paths:
+        if paths:
+            self._run_training(paths)
+
+    def train_from_html_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, "اختر المجلد الرئيسي لنماذج HTML")
+        if not folder:
             return
+        root = Path(folder)
+        paths = sorted([str(p) for p in root.rglob("*") if p.is_file() and p.suffix.lower() in (".html", ".htm")])
+        if not paths:
+            QMessageBox.information(self, "لا توجد نماذج", "لم يتم العثور على ملفات HTML أو HTM داخل المجلد أو مجلداته الفرعية.")
+            return
+        self._run_training(paths)
+
+    def _run_training(self, paths):
+        from PySide6.QtWidgets import QInputDialog
         name, accepted = QInputDialog.getText(
-            self, "اسم أسلوب التنسيق", "اكتب اسمًا للأسلوب الجديد (مثال: خطابات شؤون الطلاب):"
+            self, "اسم أسلوب التنسيق", "اكتب اسمًا للأسلوب (مثال: المكتبة العامة للتصميمات):"
         )
         if not accepted or not name.strip():
             return
         try:
             from style_learning import train_style_profile
-            self.status.setText("جارٍ تحليل نماذج Word واستخراج أنماط التنسيق...")
+            self.status.setText(f"جارٍ تحليل {len(paths)} نموذج واستخراج خصائص التصميم...")
             QApplication.processEvents()
             profile = train_style_profile(paths, name.strip())
             self.refresh_learned_profiles()
@@ -260,7 +276,7 @@ class MainWindow(QMainWindow):
                 f"الهوامش: {profile['margin']} سم\n"
                 f"اللون الرئيسي: {profile['accent']}\n"
                 f"توزيع أنواع النماذج: {profile['document_types']}\n\n"
-                "تم حفظ الأسلوب محليًا في مكتبة Word AI. يمكنك اختياره لاحقًا من قائمة القوالب."
+                "تم حفظ الأسلوب محليًا. أضف ملفات أخرى إلى الاسم نفسه لاستكمال التعلم التراكمي."
             )
             self.status.setText("تم حفظ أسلوب التنسيق المتعلم بنجاح.")
             QMessageBox.information(
