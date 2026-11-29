@@ -598,7 +598,8 @@ def train_style_profile(paths, name, library_path=None, document_type=None, prog
         try:
             samples.append(extract_style_sample(path))
         except Exception as exc:
-            errors.append(f"{path.name}: {exc}")        if progress_callback is not None:
+            errors.append(f"{path.name}: {exc}")
+        if progress_callback is not None:
             progress_callback(index, len(paths), path.name, len(samples), len(errors))
     if not samples:
         raise ValueError("لم يتم تحليل أي نموذج صالح.\n" + "\n".join(errors))
