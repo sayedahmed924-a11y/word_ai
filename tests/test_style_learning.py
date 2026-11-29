@@ -1,0 +1,118 @@
+import tempfile
+import unittest
+from pathlib import Path
+from docx import Document
+from docx.shared import Pt, RGBColor
+
+from style_learning import train_style_profile, get_learned_profile, load_style_library
+from smart_engine import format_smart_document
+
+
+class StyleLearningTests(unittest.TestCase):
+    def test_learns_profile_from_multiple_docx_examples_and_persists_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first, second = root / "first.docx", root / "second.docx"
+            for path, size, title_size in ((first, 12, 20), (second, 14, 22)):
+                doc = Document()
+                p = doc.add_paragraph("عنوان المستند")
+                p.runs[0].font.size = Pt(title_size)
+                p.runs[0].font.color.rgb = RGBColor(20, 80, 120)
+                body = doc.add_paragraph("نص تجريبي للتنسيق")
+                body.runs[0].font.size = Pt(size)
+                body.runs[0].font.name = "Arial"
+                doc.add_table(rows=1, cols=2).cell(0, 0).text = "الاسم"
+                doc.save(path)
+            library_path = root / "styles.json"
+            profile = train_style_profile([first, second], "شؤون الطلاب", library_path)
+            self.assertEqual(profile["sample_count"], 2)
+            self.assertEqual(profile["font_size"], 13)
+            self.assertEqual(profile["title_size"], 21)
+            self.assertIn("شؤون الطلاب", load_style_library(library_path))
+            applied = get_learned_profile("شؤون الطلاب", library_path)
+            self.assertEqual(applied["font_size"], 13)
+            self.assertEqual(applied["accent"], (20, 80, 120))
+
+    def test_rejects_empty_training_set(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                train_style_profile([], "empty", Path(tmp) / "styles.json")
+
+    def test_applies_a_trained_profile_to_a_new_document(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sample = root / "sample.docx"
+            source = root / "new_document.docx"
+            output = root / "formatted.docx"
+            sample_doc = Document()
+            title = sample_doc.add_paragraph("عنوان النموذج")
+            title.runs[0].font.size = Pt(20)
+            body = sample_doc.add_paragraph("نص النموذج")
+            body.runs[0].font.size = Pt(13)
+            body.runs[0].font.name = "Arial"
+            sample_doc.save(sample)
+            train_style_profile([sample], "نمط تجريبي", root / "styles.json")
+            source_doc = Document()
+            source_doc.add_paragraph("عنوان المستند الجديد")
+            source_doc.add_paragraph("هذه فقرة للاختبار.")
+            source_doc.save(source)
+            stats = format_smart_document(
+                source, output, style_profile="learned:نمط تجريبي"
+            )
+            self.assertEqual(stats["style_profile"], "نمط تجريبي")
+            self.assertTrue(stats["content_verified"])
+            result = Document(output)
+            self.assertEqual(result.paragraphs[0].runs[0].font.size.pt, 20)
+
+
+    def test_learns_profile_from_html_css_examples(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            html = root / "sample.html"
+            html.write_text("""<!doctype html>
+<html lang="ar" dir="rtl"><head><style>
+body { font-family: Tahoma, sans-serif; font-size: 16px; line-height: 1.6; margin: 2cm; }
+h1 { font-size: 24pt; color: #145078; }
+h2 { font-size: 18pt; color: rgb(20, 80, 120); }
+p { margin-bottom: 8pt; }
+table { border-collapse: collapse; }
+th { background-color: #DCEAF5; font-size: 12pt; }
+</style></head><body>
+<h1>عنوان التقرير</h1><h2>عنوان فرعي</h2>
+<p>نص تجريبي باللغة العربية.</p>
+<table><tr><th>الاسم</th></tr></table>
+</body></html>""", encoding="utf-8")
+            profile = train_style_profile([html], "HTML شؤون الطلاب", root / "styles.json")
+            self.assertEqual(profile["sample_count"], 1)
+            self.assertEqual(profile["source_types"], {"HTML": 1})
+            self.assertEqual(profile["font_name"], "Tahoma")
+            self.assertEqual(profile["title_size"], 24)
+            self.assertEqual(profile["heading_size"], 18)
+            self.assertEqual(profile["font_size"], 12)
+            self.assertEqual(profile["line_spacing"], 1.6)
+            self.assertEqual(profile["accent"], [20, 80, 120])
+            self.assertEqual(profile["table_fill"], "DCEAF5")
+
+    def test_html_training_reads_local_linked_stylesheet(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "style.css").write_text(
+                "body {font-family: Tahoma; font-size: 14pt;} "
+                "h1 {font-size: 22pt; color: #123456;}",
+                encoding="utf-8"
+            )
+            html = root / "linked.html"
+            html.write_text(
+                '<html><head><link rel="stylesheet" href="style.css"></head>'
+                '<body><h1>عنوان</h1><p>نص</p></body></html>',
+                encoding="utf-8"
+            )
+            profile = train_style_profile([html], "HTML linked", root / "styles.json")
+            self.assertEqual(profile["font_name"], "Tahoma")
+            self.assertEqual(profile["title_size"], 22)
+            self.assertEqual(profile["accent"], [18, 52, 86])
+
+
+
+if __name__ == "__main__":
+    unittest.main()

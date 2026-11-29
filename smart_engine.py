@@ -73,15 +73,15 @@ def _set_rtl(paragraph):
     paragraph.alignment = WD_ALIGN_PARAGRAPH.RIGHT
 
 
-def _font(run, size=11, bold=None, color=None):
-    run.font.name = "Arial"
+def _font(run, size=11, bold=None, color=None, font_name="Arial"):
+    run.font.name = font_name
     rpr = run._element.get_or_add_rPr()
     fonts = rpr.rFonts
     if fonts is None:
         fonts = OxmlElement("w:rFonts")
         rpr.insert(0, fonts)
     for key in ("ascii", "hAnsi", "cs", "eastAsia"):
-        fonts.set(qn("w:" + key), "Arial")
+        fonts.set(qn("w:" + key), font_name)
     run.font.size = Pt(size)
     if bold is not None:
         run.bold = bold
@@ -228,8 +228,8 @@ def convert_labeled_blocks(doc, rtl=True, minimum_rows=3, maximum_rows=15, profi
                         if rtl:
                             _set_rtl(paragraph)
                         for run in paragraph.runs:
-                            _font(run, 10, row_index == 0,
-                                  profile["accent"] if row_index == 0 else None)
+                            _font(run, profile.get("table_font_size", 10), row_index == 0,
+                                  profile["accent"] if row_index == 0 else None, profile.get("font_name", "Arial"))
             for paragraph, _ in part:
                 paragraph._element.getparent().remove(paragraph._element)
             converted += len(part)
@@ -648,9 +648,14 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             "مستند مالي": "data",
             "تقرير إداري": "report",
         }.get(kind, "official")
-    if style_profile not in STYLE_PROFILES:
-        raise ValueError("قالب التنسيق المحدد غير معروف.")
-    profile = STYLE_PROFILES[style_profile]
+    if style_profile.startswith("learned:"):
+        from style_learning import get_learned_profile
+        learned_name = style_profile.split(":", 1)[1]
+        profile = get_learned_profile(learned_name)
+    else:
+        if style_profile not in STYLE_PROFILES:
+            raise ValueError("قالب التنسيق المحدد غير معروف.")
+        profile = STYLE_PROFILES[style_profile]
     stats = {
         "paragraphs": len(doc.paragraphs),
         "headings": 0,
@@ -672,9 +677,9 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     for style_name in ("Normal", "Body Text"):
         try:
             style = doc.styles[style_name]
-            style.font.name = "Arial"
-            style._element.rPr.rFonts.set(qn("w:eastAsia"), "Arial")
-            style._element.rPr.rFonts.set(qn("w:cs"), "Arial")
+            style.font.name = profile.get("font_name", "Arial")
+            style._element.rPr.rFonts.set(qn("w:eastAsia"), profile.get("font_name", "Arial"))
+            style._element.rPr.rFonts.set(qn("w:cs"), profile.get("font_name", "Arial"))
             style.font.size = Pt(profile["font_size"])
         except Exception:
             pass
@@ -697,22 +702,22 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             paragraph.paragraph_format.space_after = Pt(14)
             paragraph.paragraph_format.keep_with_next = True
             for run in paragraph.runs:
-                _font(run, profile["title_size"], True, profile["accent"])
+                _font(run, profile["title_size"], True, profile["accent"], profile.get("font_name", "Arial"))
         elif is_heading:
             stats["headings"] += 1
             paragraph.paragraph_format.space_before = Pt(11)
             paragraph.paragraph_format.space_after = Pt(6)
             paragraph.paragraph_format.keep_with_next = True
             for run in paragraph.runs:
-                _font(run, profile["heading_size"], True, profile["accent"])
+                _font(run, profile["heading_size"], True, profile["accent"], profile.get("font_name", "Arial"))
         elif is_list:
             stats["list_items"] += 1
             paragraph.paragraph_format.right_indent = Cm(0.35)
             for run in paragraph.runs:
-                _font(run, profile["font_size"])
+                _font(run, profile["font_size"], font_name=profile.get("font_name", "Arial"))
         else:
             for run in paragraph.runs:
-                _font(run, profile["font_size"])
+                _font(run, profile["font_size"], font_name=profile.get("font_name", "Arial"))
 
     if convert_to_tables:
         stats["converted_paragraphs"] = convert_labeled_blocks(doc, rtl=rtl, profile=profile)
@@ -735,8 +740,8 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
                             _set_rtl(paragraph)
                         paragraph.paragraph_format.space_after = Pt(2)
                         for run in paragraph.runs:
-                            _font(run, 10, row_index == 0,
-                                  profile["accent"] if row_index == 0 else None)
+                            _font(run, profile.get("table_font_size", 10), row_index == 0,
+                                  profile["accent"] if row_index == 0 else None, profile.get("font_name", "Arial"))
 
     # Add only a footer to an empty footer paragraph; never overwrite existing text.
     for section in doc.sections:
