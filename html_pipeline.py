@@ -336,6 +336,9 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
                 if mime not in ("image/png", "image/jpeg", "image/jpg", "image/gif", "image/bmp", "image/tiff"):
                     warnings.append("تم تجاهل صورة بنوع غير مدعوم أو غير آمن.")
                     return None
+                if len(encoded) > 12 * 1024 * 1024:
+                    warnings.append("تم تجاهل صورة مضمنة يتجاوز حجم بياناتها الحد المسموح.")
+                    return None
                 if ";base64" in header.lower():
                     payload = base64.b64decode(encoded, validate=True)
                 else:
@@ -359,6 +362,14 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
             if not payload or len(payload) > 8 * 1024 * 1024:
                 warnings.append("تم تجاهل صورة فارغة أو يتجاوز حجمها 8 ميجابايت.")
                 return None
+            # python-docx depends on Pillow; reject malformed or oversized raster dimensions.
+            from PIL import Image
+            with Image.open(io.BytesIO(payload)) as image_check:
+                width, height = image_check.size
+                if width < 1 or height < 1 or width > 10000 or height > 10000 or width * height > 20000000:
+                    warnings.append("تم تجاهل صورة تتجاوز حدود الأبعاد الآمنة.")
+                    return None
+                image_check.verify()
             return {"data": payload, "mime": mime, "attrs": attrs,
                     "style": image_style}
         except (OSError, ValueError, binascii.Error) as exc:
