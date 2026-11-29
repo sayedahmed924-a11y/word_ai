@@ -641,6 +641,25 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     doc = Document(str(source))
     before = _content_signature(doc)
     kind = _document_type(doc)
+    semantic_prediction = None
+    if style_profile.startswith("learned:"):
+        from style_learning import load_style_library
+        from semantic_learning import predict_classifier
+        learned_name = style_profile.split(":", 1)[1]
+        library = load_style_library(style_library_path)
+        learned_item = library.get(learned_name, {})
+        text_for_classification = "\\n".join(
+            [p.text for p in doc.paragraphs] +
+            [cell.text for table in doc.tables for row in table.rows for cell in row.cells]
+        )[:12000]
+        semantic_prediction = predict_classifier(
+            {"available": learned_item.get("semantic_training", {}).get("available", False),
+             "model": learned_item.get("semantic_model"),
+             "labels": learned_item.get("semantic_training", {}).get("labels", [])},
+            text_for_classification
+        )
+        if semantic_prediction and semantic_prediction["confidence"] >= 0.40:
+            kind = semantic_prediction["document_type"]
     if style_profile == "auto":
         style_profile = {
             "محضر اجتماع": "minutes",
@@ -651,7 +670,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     if style_profile.startswith("learned:"):
         from style_learning import get_learned_profile
         learned_name = style_profile.split(":", 1)[1]
-        profile = get_learned_profile(learned_name, style_library_path)
+        profile = get_learned_profile(learned_name, style_library_path, document_type=kind)
     else:
         if style_profile not in STYLE_PROFILES:
             raise ValueError("قالب التنسيق المحدد غير معروف.")
@@ -662,6 +681,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         "tables": len(doc.tables),
         "list_items": 0,
         "document_type": kind,
+        "semantic_prediction": semantic_prediction,
         "style_profile": profile["label"],
         "content_verified": False,
         "converted_paragraphs": 0,
