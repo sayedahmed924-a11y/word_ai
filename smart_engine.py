@@ -701,21 +701,30 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             paragraph.paragraph_format.space_before = Pt(5)
             paragraph.paragraph_format.space_after = Pt(14)
             paragraph.paragraph_format.keep_with_next = True
+            align = profile.get("title_align", "center")
+            paragraph.alignment = {"right": WD_ALIGN_PARAGRAPH.RIGHT, "left": WD_ALIGN_PARAGRAPH.LEFT,
+                                   "justify": WD_ALIGN_PARAGRAPH.JUSTIFY}.get(align, WD_ALIGN_PARAGRAPH.CENTER)
             for run in paragraph.runs:
-                _font(run, profile["title_size"], True, profile["accent"], profile.get("font_name", "Arial"))
+                _font(run, profile["title_size"], True, tuple(profile.get("title_color", profile["accent"])), profile.get("font_name", "Arial"))
         elif is_heading:
             stats["headings"] += 1
             paragraph.paragraph_format.space_before = Pt(11)
             paragraph.paragraph_format.space_after = Pt(6)
             paragraph.paragraph_format.keep_with_next = True
+            align = profile.get("heading_align", "right")
+            paragraph.alignment = {"center": WD_ALIGN_PARAGRAPH.CENTER, "left": WD_ALIGN_PARAGRAPH.LEFT,
+                                   "justify": WD_ALIGN_PARAGRAPH.JUSTIFY}.get(align, WD_ALIGN_PARAGRAPH.RIGHT)
             for run in paragraph.runs:
-                _font(run, profile["heading_size"], True, profile["accent"], profile.get("font_name", "Arial"))
+                _font(run, profile["heading_size"], True, tuple(profile.get("heading_color", profile["accent"])), profile.get("font_name", "Arial"))
         elif is_list:
             stats["list_items"] += 1
             paragraph.paragraph_format.right_indent = Cm(0.35)
             for run in paragraph.runs:
                 _font(run, profile["font_size"], font_name=profile.get("font_name", "Arial"))
         else:
+            align = profile.get("paragraph_align", "right")
+            paragraph.alignment = {"center": WD_ALIGN_PARAGRAPH.CENTER, "left": WD_ALIGN_PARAGRAPH.LEFT,
+                                   "justify": WD_ALIGN_PARAGRAPH.JUSTIFY}.get(align, WD_ALIGN_PARAGRAPH.RIGHT)
             for run in paragraph.runs:
                 _font(run, profile["font_size"], font_name=profile.get("font_name", "Arial"))
 
@@ -760,6 +769,16 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     )
     destination.parent.mkdir(parents=True, exist_ok=True)
     doc.save(str(destination))
+
+    # Generate a matching styled HTML counterpart beside the Word output.
+    try:
+        from html_pipeline import export_docx_as_styled_html
+        html_path = destination.with_suffix(".html")
+        export_docx_as_styled_html(destination, html_path, profile, title=destination.stem)
+        stats["html_output"] = str(html_path)
+    except Exception as exc:
+        stats["html_output"] = None
+        stats["warnings"].append("تعذر إنشاء نسخة HTML المصاحبة: " + str(exc))
 
     check = Document(str(destination))
     after = _content_signature(check)
