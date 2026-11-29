@@ -642,13 +642,43 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     before = _content_signature(doc)
     kind = _document_type(doc)
     semantic_prediction = None
+    style_recommendation = None
+    if style_profile == "auto":
+        try:
+            from style_learning import load_style_library
+            from style_recommender import get_recommended_profile
+            library = load_style_library(style_library_path)
+            style_recommendation, recommended = get_recommended_profile(
+                doc, library, document_type=kind, top_k=3
+            )
+            if recommended:
+                style_profile = "learned:" + style_recommendation["selected_profile"]
+            else:
+                style_profile = {
+                    "محضر اجتماع": "minutes",
+                    "كشف بيانات": "data",
+                    "مستند مالي": "data",
+                    "تقرير إداري": "report",
+                }.get(kind, "official")
+        except Exception as exc:
+            style_recommendation = {
+                "selected_profile": None, "confidence": 0.0,
+                "needs_review": True, "ranked": [],
+                "reason": "تعذر تشغيل محرك توصية الأنماط: " + str(exc),
+            }
+            style_profile = {
+                "محضر اجتماع": "minutes",
+                "كشف بيانات": "data",
+                "مستند مالي": "data",
+                "تقرير إداري": "report",
+            }.get(kind, "official")
     if style_profile.startswith("learned:"):
         from style_learning import load_style_library
         from semantic_learning import predict_classifier
         learned_name = style_profile.split(":", 1)[1]
         library = load_style_library(style_library_path)
         learned_item = library.get(learned_name, {})
-        text_for_classification = "\n".join(
+        text_for_classification = "\\n".join(
             [p.text for p in doc.paragraphs] +
             [cell.text for table in doc.tables for row in table.rows for cell in row.cells]
         )[:12000]
@@ -687,6 +717,9 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         "style_profile": profile["label"],
         "matched_example": profile.get("matched_example"),
         "structure_match_score": profile.get("structure_match_score"),
+        "style_recommendation": style_recommendation,
+        "recommendation_confidence": profile.get("recommendation_confidence"),
+        "recommendation_ranked": profile.get("recommendation_ranked", []),
         "content_verified": False,
         "converted_paragraphs": 0,
         "warnings": [],
