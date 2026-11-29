@@ -286,7 +286,9 @@ def extract_html_style_profile(html_path):
         profile["table_header_text"] = _safe_text_color(fill_rgb)
     else:
         profile["table_header_text"] = (31, 78, 121)
-    profile["body_color"] = _safe_text_color((255, 255, 255), tuple(profile["body_color"]))
+    profile["body_color"] = _safe_text_color((255, 255, 255), tuple(profile["body_color"]), 4.5)
+    profile["title_color"] = _safe_text_color((255, 255, 255), tuple(profile["title_color"]), 3.0)
+    profile["heading_color"] = _safe_text_color((255, 255, 255), tuple(profile["heading_color"]), 4.5)
     profile["accent"] = tuple(profile["accent"])
     profile["title_color"] = tuple(profile["title_color"])
     profile["heading_color"] = tuple(profile["heading_color"])
