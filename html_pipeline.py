@@ -372,8 +372,8 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
                 image_check.verify()
             return {"data": payload, "mime": mime, "attrs": attrs,
                     "style": image_style}
-        except (OSError, ValueError, binascii.Error) as exc:
-            warnings.append("تعذر قراءة صورة: " + str(exc))
+        except Exception as exc:
+            warnings.append("تعذر قراءة صورة سليمة أو مدعومة: " + str(exc))
             return None
 
     class Parser(HTMLParser):
