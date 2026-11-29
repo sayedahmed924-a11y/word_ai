@@ -4,7 +4,7 @@ from pathlib import Path
 from docx import Document
 from docx.shared import Pt, RGBColor
 
-from style_learning import train_style_profile, get_learned_profile, load_style_library
+from style_learning import train_style_profile, get_learned_profile, load_style_library, extract_style_sample, _structure_distance
 from smart_engine import format_smart_document
 
 
@@ -92,6 +92,60 @@ class StyleLearningTests(unittest.TestCase):
             self.assertIsNotNone(selected["structure_match_score"])
             self.assertGreaterEqual(selected["structure_match_score"], 0.0)
             self.assertLessEqual(selected["structure_match_score"], 1.0)
+
+    def test_learns_html_layout_sequence_sections_images_and_table_shape(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            html = root / "layout.html"
+            html.write_text(
+                '<style>body{font-size:12pt} h1{font-size:22pt;color:#123456}</style>'
+                '<section><h1>عنوان</h1><p>مقدمة</p><ul><li>أول</li><li>ثان</li></ul>'
+                '<table><tr><th>أ</th><th>ب</th><th>ج</th></tr>'
+                '<tr><td>1</td><td>2</td><td>3</td></tr></table>'
+                '<img src="local.png" alt="صورة"></section>',
+                encoding="utf-8"
+            )
+            sample = extract_style_sample(html)
+            layout = sample["structure"]
+            self.assertEqual(layout["section_count"], 1)
+            self.assertEqual(layout["image_count"], 1)
+            self.assertEqual(layout["table_shapes"], ["2x3"])
+            self.assertEqual(layout["max_table_columns"], 3)
+            self.assertEqual(layout["block_sequence"], ["H", "P", "L", "L", "T"])
+
+    def test_learns_docx_page_furniture_and_table_layout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "layout.docx"
+            doc = Document()
+            doc.add_heading("عنوان رئيسي", level=1)
+            doc.add_paragraph("مقدمة")
+            doc.add_paragraph("عنصر قائمة", style="List Bullet")
+            doc.add_table(rows=2, cols=3)
+            doc.sections[0].header.paragraphs[0].text = "ترويسة تجريبية"
+            doc.sections[0].footer.paragraphs[0].text = "تذييل تجريبي"
+            doc.add_paragraph().add_run().add_break(7)
+            doc.save(path)
+            layout = extract_style_sample(path)["structure"]
+            self.assertEqual(layout["table_shapes"], ["2x3"])
+            self.assertEqual(layout["max_table_columns"], 3)
+            self.assertGreater(layout["header_text_length"], 0)
+            self.assertGreater(layout["footer_text_length"], 0)
+            self.assertEqual(layout["section_count"], 1)
+            self.assertGreaterEqual(layout["page_break_count"], 1)
+            self.assertEqual(layout["block_sequence"][:4], ["H", "P", "L", "T"])
+
+    def test_layout_distance_considers_block_order_and_table_shape(self):
+        first = {
+            "block_sequence": ["H", "P", "T", "L"],
+            "table_shapes": ["2x3"], "paragraph_count": 2, "table_count": 1,
+            "table_cell_count": 6, "table_column_count": 3, "max_table_columns": 3
+        }
+        reordered = dict(first, block_sequence=["T", "H", "L", "P"], table_shapes=["2x3"])
+        different_table = dict(first, table_shapes=["10x8"], table_cell_count=80,
+                               table_column_count=8, max_table_columns=8)
+        self.assertGreater(_structure_distance(first, reordered), 0)
+        self.assertGreater(_structure_distance(first, different_table), 0)
 
     def test_rejects_empty_training_set(self):
         with tempfile.TemporaryDirectory() as tmp:
