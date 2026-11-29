@@ -186,6 +186,12 @@ th { background-color: #DCEAF5; font-size: 12pt; }
         self.assertIsNotNone(result["validation_accuracy"])
         self.assertGreaterEqual(result["validation_accuracy"], 0.0)
         self.assertLessEqual(result["validation_accuracy"], 1.0)
+        self.assertEqual(len(result["confusion_matrix"]), 2)
+        self.assertEqual(set(result["per_class_metrics"]), {"مستند شؤون طلاب", "مستند مالي"})
+        for metrics in result["per_class_metrics"].values():
+            self.assertIn("precision", metrics)
+            self.assertIn("recall", metrics)
+            self.assertEqual(metrics["support"], 1)
 
     def test_html_training_reads_local_linked_stylesheet(self):
         with tempfile.TemporaryDirectory() as tmp:
