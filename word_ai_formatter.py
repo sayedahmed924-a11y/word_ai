@@ -1,5 +1,5 @@
 
-import sys, re, shutil, webbrowser, tempfile
+import sys, re, shutil, webbrowser, tempfile, csv
 from pathlib import Path
 from datetime import datetime
 
@@ -166,12 +166,16 @@ class MainWindow(QMainWindow):
         self.suggestion_btn = QPushButton("إنشاء نسخة مقترحة")
         self.suggestion_btn.setEnabled(False)
         self.suggestion_btn.clicked.connect(self.create_suggestion)
+        self.export_csv_btn = QPushButton("تصدير النتائج إلى CSV")
+        self.export_csv_btn.setEnabled(False)
+        self.export_csv_btn.clicked.connect(self.export_analysis_csv)
         buttons.addWidget(self.run_btn)
         buttons.addWidget(self.open_btn)
         buttons.addWidget(self.preview_before_btn)
         buttons.addWidget(self.preview_after_btn)
         buttons.addWidget(self.analyze_btn)
         buttons.addWidget(self.suggestion_btn)
+        buttons.addWidget(self.export_csv_btn)
         layout.addLayout(buttons)
 
         layout.addWidget(QLabel("تقرير التحليل"))
@@ -251,17 +255,44 @@ class MainWindow(QMainWindow):
             html_path.write_text(render_suggestion_preview(self.last_analysis), encoding="utf-8")
             webbrowser.open(html_path.resolve().as_uri())
             self.suggestion_btn.setEnabled(bool(self.last_analysis["records"]))
+            self.export_csv_btn.setEnabled(bool(self.last_analysis["records"]))
             self.report.setPlainText(
                 "تحليل بنية المستند\n"
                 "-------------------------\n"
                 f"نوع المستند: {self.last_analysis['document_type']}\n"
                 f"مجموعات البيانات المرشحة: {self.last_analysis['candidate_count']}\n"
+                f"سجلات من الفقرات: {self.last_analysis['paragraph_record_count']}\n"
+                f"سجلات من الجداول: {self.last_analysis['table_record_count']}\n"
+                f"تكرارات محتملة: {self.last_analysis['duplicate_count']}\n"
+                f"سجلات بها حقول ناقصة: {self.last_analysis['records_with_missing_fields']}\n"
                 f"الحقول المكتشفة: {', '.join(self.last_analysis['headers']) or 'لا توجد'}\n\n"
                 "الملاحظات:\n" + "\n".join(self.last_analysis["warnings"])
             )
             self.status.setText("اكتمل التحليل. راجع الاقتراح في المتصفح قبل إنشاء النسخة.")
         except Exception as exc:
             QMessageBox.critical(self, "تعذر تحليل المستند", str(exc))
+
+
+    def export_analysis_csv(self):
+        if not self.last_analysis or not self.last_analysis.get("records"):
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "تصدير بيانات الطلاب", "student_analysis.csv", "CSV Files (*.csv)"
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".csv"):
+            path += ".csv"
+        try:
+            headers = self.last_analysis["headers"]
+            with open(path, "w", newline="", encoding="utf-8-sig") as handle:
+                writer = csv.DictWriter(handle, fieldnames=headers, extrasaction="ignore")
+                writer.writeheader()
+                for record in self.last_analysis["records"]:
+                    writer.writerow(record["fields"])
+            QMessageBox.information(self, "اكتمل التصدير", f"تم حفظ {len(self.last_analysis['records'])} سجلًا:\n{path}")
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذر التصدير", str(exc))
 
     def create_suggestion(self):
         if not self.source or not self.last_analysis:
