@@ -323,6 +323,8 @@ class MainWindow(QMainWindow):
                 f"حالة التصنيف الدلالي: {'تم التدريب' if profile.get('semantic_training', {}).get('available') else 'ينتظر عينات مصنفة كافية'}\n"
                 f"فئات التصنيف: {profile.get('semantic_training', {}).get('labels', [])}\n"
                 f"عينات التصنيف: {profile.get('semantic_training', {}).get('sample_count', 0)}\n"
+                f"عينات النص المحتفظ بها للتعلم الدلالي: {profile.get('semantic_text_samples_retained', 0)}\n"
+                f"حد الاحتفاظ لكل فئة: {profile.get('semantic_text_samples_per_category_limit', 64)}\n"
                 f"خطأ التصنيف: {profile.get('semantic_training', {}).get('loss', 'غير متاح')}\n"
                 f"عينات الاختبار المنفصلة: {profile.get('semantic_training', {}).get('validation_count', 0)}\n"
                 f"دقة الاختبار المنفصل: {profile.get('semantic_training', {}).get('validation_accuracy', 'غير متاحة')}\n\n"
