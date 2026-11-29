@@ -57,7 +57,7 @@ td { font-size: %.2fpt; }
 
 
 def export_docx_as_styled_html(docx_path, html_path, profile, title="معاينة المستند المنسق", rtl=True):
-    """Export document paragraphs/tables in order; text is escaped, never executed."""
+    """Export DOCX blocks and run-level formatting to safe semantic HTML."""
     from smart_engine import _looks_heading
     doc = Document(str(docx_path))
     parts = [
@@ -66,68 +66,128 @@ def export_docx_as_styled_html(docx_path, html_path, profile, title="معاين�
         "<title>" + escape(title) + "</title><style>", build_design_css(profile),
         "</style></head><body>"
     ]
+
+    def run_html(run):
+        value = escape(run.text).replace("\n", "<br>")
+        if not value:
+            return ""
+        styles = []
+        if run.font.name:
+            styles.append("font-family:" + run.font.name.replace('"', "") + ",Arial")
+        if run.font.size:
+            styles.append("font-size:%.2fpt" % run.font.size.pt)
+        try:
+            color = run.font.color.rgb
+            if color:
+                styles.append("color:#" + str(color))
+        except Exception:
+            pass
+        if run.bold:
+            styles.append("font-weight:bold")
+        if run.italic:
+            styles.append("font-style:italic")
+        if run.underline:
+            styles.append("text-decoration:underline")
+        if run.font.superscript:
+            value = "<sup>" + value + "</sup>"
+        elif run.font.subscript:
+            value = "<sub>" + value + "</sub>"
+        if styles:
+            value = '<span style="' + escape(";".join(styles), quote=True) + '">' + value + "</span>"
+        return value
+
+    def paragraph_html(paragraph):
+        rendered = "".join(run_html(run) for run in paragraph.runs)
+        return rendered or escape(paragraph.text or "").replace("\n", "<br>")
+
+    def paragraph_alignment(paragraph):
+        value = paragraph.alignment
+        return {
+            0: "left", 1: "center", 2: "right", 3: "justify"
+        }.get(int(value) if value is not None else -1, None)
+
     first = True
-    list_open = False
+    open_list = None
+
+    def close_list():
+        nonlocal open_list
+        if open_list:
+            parts.append("</" + open_list + ">")
+            open_list = None
+
     for block in doc.element.body.iterchildren():
         if block.tag.endswith("}p"):
-            p = Paragraph(block, doc)
-            text = p.text or ""
+            paragraph = Paragraph(block, doc)
+            text = paragraph.text or ""
             stripped = text.strip()
             if not stripped:
-                if list_open:
-                    parts.append("</ul>")
-                    list_open = False
+                close_list()
                 continue
-            if stripped[:1] in ("•", "●", "▪", "◦", "-", "–"):
-                if not list_open:
-                    parts.append("<ul>")
-                    list_open = True
-                parts.append("<li>" + escape(stripped.lstrip("•●▪◦-– ")) + "</li>")
+            style_name = (paragraph.style.name or "").lower()
+            is_bullet = stripped[:1] in ("•", "●", "▪", "◦", "-", "–") or "bullet" in style_name
+            is_number = "number" in style_name
+            if is_bullet or is_number:
+                list_tag = "ol" if is_number else "ul"
+                if open_list != list_tag:
+                    close_list()
+                    parts.append("<" + list_tag + ">")
+                    open_list = list_tag
+                value = paragraph_html(paragraph)
+                if stripped[:1] in ("•", "●", "▪", "◦", "-", "–"):
+                    value = value.lstrip("•●▪◦-– ")
+                parts.append("<li>" + value + "</li>")
                 continue
-            if list_open:
-                parts.append("</ul>")
-                list_open = False
-            inline = []
-            for run in p.runs:
-                value = escape(run.text).replace("\n", "<br>")
-                if not value:
-                    continue
-                if run.bold:
-                    value = "<strong>" + value + "</strong>"
-                if run.italic:
-                    value = "<em>" + value + "</em>"
-                if run.underline:
-                    value = "<u>" + value + "</u>"
-                inline.append(value)
-            rendered = "".join(inline) or escape(text).replace("\n", "<br>")
+            close_list()
+            inline = paragraph_html(paragraph)
+            alignment = paragraph_alignment(paragraph)
+            css = []
+            if alignment:
+                css.append("text-align:" + alignment)
+            if paragraph.paragraph_format.space_after is not None:
+                css.append("margin-bottom:%.2fpt" % paragraph.paragraph_format.space_after.pt)
+            if isinstance(paragraph.paragraph_format.line_spacing, (int, float)):
+                css.append("line-height:%.2f" % paragraph.paragraph_format.line_spacing)
+            attr = ' style="' + escape(";".join(css), quote=True) + '"' if css else ""
             if first:
-                parts.append("<h1>" + rendered + "</h1>")
+                parts.append("<h1" + attr + ">" + inline + "</h1>")
                 first = False
+            elif style_name.startswith("heading"):
+                match = __import__("re").search(r"heading\s*(\d+)", style_name)
+                level = max(2, min(6, int(match.group(1)))) if match else 2
+                parts.append(f"<h{level}{attr}>" + inline + f"</h{level}>")
             elif _looks_heading(stripped):
-                parts.append("<h2>" + rendered + "</h2>")
+                parts.append("<h2" + attr + ">" + inline + "</h2>")
             else:
-                parts.append("<p>" + rendered + "</p>")
+                parts.append("<p" + attr + ">" + inline + "</p>")
         elif block.tag.endswith("}tbl"):
-            if list_open:
-                parts.append("</ul>")
-                list_open = False
+            close_list()
             table = Table(block, doc)
             parts.append("<table>")
             for row_index, row in enumerate(table.rows):
                 parts.append("<tr>")
                 for cell in row.cells:
                     tag = "th" if row_index == 0 else "td"
-                    parts.append("<" + tag + ">" + escape(cell.text).replace("\n", "<br>") + "</" + tag + ">")
+                    styles = []
+                    try:
+                        shading = cell._tc.get_or_add_tcPr().find(
+                            "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}shd"
+                        )
+                        fill = shading.get("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}fill") if shading is not None else None
+                        if fill and fill.lower() != "auto":
+                            styles.append("background-color:#" + fill)
+                    except Exception:
+                        pass
+                    cell_html = "<br>".join(paragraph_html(p) for p in cell.paragraphs)
+                    attr = ' style="' + escape(";".join(styles), quote=True) + '"' if styles else ""
+                    parts.append("<" + tag + attr + ">" + cell_html + "</" + tag + ">")
                 parts.append("</tr>")
             parts.append("</table>")
-    if list_open:
-        parts.append("</ul>")
+    close_list()
     parts.append("</body></html>")
     target = Path(html_path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("".join(parts), encoding="utf-8")
     return target
-
 
 def write_html_preview_for_word(docx_path, profile):
     target = Path(docx_path).with_suffix(".html")
