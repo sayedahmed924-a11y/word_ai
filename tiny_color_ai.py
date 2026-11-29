@@ -18,7 +18,7 @@ DEFAULT_PROFILE = {
     "heading_size": 14, "table_font_size": 10, "space_after": 6,
     "line_spacing": 1.15, "margin": 2.0, "accent": (31, 78, 121),
     "title_color": (31, 78, 121), "heading_color": (36, 91, 130),
-    "body_color": (38, 50, 56), "table_fill": "DCEAF5",
+    "body_color": (38, 50, 56), "table_header_text": (255, 255, 255), "table_fill": "DCEAF5",
     "table_border": "C6D2DC", "title_align": "center",
     "heading_align": "right", "paragraph_align": "right",
 }
@@ -26,7 +26,7 @@ DEFAULT_PROFILE = {
 ROLE_TAGS = {
     "title": {"h1", "title"},
     "heading": {"h2", "h3", "h4", "h5", "h6"},
-    "body": {"p", "body", "li", "blockquote"},
+    "body": {"body", "p", "li", "blockquote"},
     "table": {"table", "thead", "tbody", "tr", "th", "td"},
 }
 COLOR_NAMES = {
@@ -251,6 +251,10 @@ def extract_html_style_profile(html_path):
             val = _points(merged.get(key))
             if val is not None:
                 values["space_after"].append(val)
+        for key in ("margin", "padding"):
+            val = _points(merged.get(key))
+            if val is not None and role == "body":
+                values["margin"].append(max(1.0, min(3.0, val / 28.346)))
         if merged.get("line-height"):
             line = str(merged["line-height"]).strip()
             if re.fullmatch(r"\d+(?:\.\d+)?", line):
@@ -265,6 +269,7 @@ def extract_html_style_profile(html_path):
         "table_font_size": _median(values["table_font_size"], profile["table_font_size"]),
         "space_after": _median(values["space_after"], profile["space_after"]),
         "line_spacing": _median(values["line_spacing"], profile["line_spacing"]),
+        "margin": _median(values["margin"], profile["margin"]),
         "accent": _mode(values["accent"], profile["accent"]),
         "title_color": _mode(values["title_color"], profile["title_color"]),
         "heading_color": _mode(values["heading_color"], profile["heading_color"]),
@@ -307,9 +312,10 @@ def learn_from_html(paths, name, document_type="مستند عام", db_path=None
     for key in numeric:
         merged[key] = _median([float(s[key]) for s in samples], merged[key])
     for key in ("font_name", "accent", "title_color", "heading_color", "body_color",
-                "table_fill", "table_border", "title_align", "heading_align", "paragraph_align"):
+                "table_header_text", "table_fill", "table_border", "title_align",
+                "heading_align", "paragraph_align"):
         merged[key] = _mode([s[key] for s in samples], merged[key])
-    for key in ("accent", "title_color", "heading_color", "body_color"):
+    for key in ("accent", "title_color", "heading_color", "body_color", "table_header_text"):
         merged[key] = list(merged[key])
     merged["label"] = str(name).strip() or "قالب متعلم"
     merged["sample_count"] = len(samples)
@@ -340,7 +346,7 @@ def select_style_profile(document_type="مستند عام", db_path=None):
         return None
     profile = json.loads(row[3])
     profile["accent"] = tuple(profile.get("accent", DEFAULT_PROFILE["accent"]))
-    for key in ("title_color", "heading_color", "body_color"):
+    for key in ("title_color", "heading_color", "body_color", "table_header_text"):
         profile[key] = tuple(profile.get(key, DEFAULT_PROFILE[key]))
     profile["tiny_color_profile_id"] = row[0]
     profile["label"] = profile.get("label", row[1])
