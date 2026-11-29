@@ -88,6 +88,7 @@ def _docx_sample(path):
     body = sizes["body"] or [11]
     return {
         "source": path.name, "source_type": "DOCX", "document_type": _document_type(doc),
+        "training_text": "\\n".join([p.text for p in doc.paragraphs] + [cell.text for table in doc.tables for row in table.rows for cell in row.cells])[:12000],
         "font_size": _median(body, 11), "title_size": _median(sizes["title"], max(body)+6),
         "heading_size": _median(sizes["heading"], max(body)+2),
         "font_name": _mode(fonts, "Arial"), "accent": list(_mode(colors, (31,78,121))),
@@ -155,6 +156,7 @@ class _HTMLStyleParser(HTMLParser):
         self.inline = []
         self.rules = []
         self.text_count = 0
+        self.text_parts = []
         self.table_count = 0
         self.title_count = 0
         self.in_style = False
@@ -183,6 +185,7 @@ class _HTMLStyleParser(HTMLParser):
             self.style_buffer.append(data)
         elif data.strip():
             self.text_count += len(data.strip())
+            self.text_parts.append(data.strip())
 
 
 def _parse_css_rules(css):
@@ -307,6 +310,7 @@ def _html_sample(path):
     body_sizes = sizes or [12]
     return {
         "source": path.name, "source_type": "HTML", "document_type": "HTML",
+        "training_text": "\\n".join(parser.text_parts)[:12000],
         "font_size": _median(body_sizes, 12),
         "title_size": _median(title_sizes, max(body_sizes)+6),
         "heading_size": _median(heading_sizes, max(body_sizes)+2),
@@ -350,7 +354,7 @@ def load_style_library(library_path=None):
         return {}
 
 
-def train_style_profile(paths, name, library_path=None):
+def train_style_profile(paths, name, library_path=None, document_type=None):
     paths = [Path(p) for p in paths]
     if not paths:
         raise ValueError("اختر نموذج Word أو HTML واحدًا على الأقل.")
@@ -365,6 +369,14 @@ def train_style_profile(paths, name, library_path=None):
             errors.append(f"{path.name}: {exc}")
     if not samples:
         raise ValueError("لم يتم تحليل أي نموذج صالح.\n" + "\n".join(errors))
+    if document_type:
+        for sample in samples:
+            sample["document_type"] = str(document_type)
+    else:
+        from semantic_learning import infer_document_type
+        for sample in samples:
+            sample["document_type"] = infer_document_type(sample.get("training_text", ""), sample.get("source", ""))
+
     # Continue learning an existing named profile instead of replacing its history.
     library_path_obj = Path(library_path) if library_path else default_library_path()
     existing_library = load_style_library(library_path_obj)
@@ -412,6 +424,43 @@ def train_style_profile(paths, name, library_path=None):
     }
     profile["neural_model"] = neural.get("model")
     profile["neural_profile"] = neural.get("neural_profile")
+
+    # Train semantic model only from explicitly/heuristically labeled text examples.
+    from semantic_learning import train_classifier
+    semantic = train_classifier(samples, epochs=20)
+    profile["semantic_training"] = {
+        key: semantic.get(key) for key in ("available", "algorithm", "features", "hidden", "labels", "epochs", "sample_count", "validation_count", "validation_accuracy", "confusion_matrix", "per_class_metrics", "loss", "reason")
+        if key in semantic
+    }
+    profile["semantic_model"] = semantic.get("model")
+
+    # Keep separate visual prototypes for each labeled document category.
+    document_profiles = {}
+    for kind in sorted(set(s.get("document_type", "مستند عام") for s in samples)):
+        rows = [s for s in samples if s.get("document_type") == kind]
+        if not rows:
+            continue
+        document_profiles[kind] = {
+            "font_size": _median([s["font_size"] for s in rows], 11),
+            "title_size": _median([s["title_size"] for s in rows], 18),
+            "heading_size": _median([s["heading_size"] for s in rows], 14),
+            "space_after": _median([s["space_after"] for s in rows], 6),
+            "line_spacing": _median([s["line_spacing"] for s in rows], 1.15),
+            "margin": _median([s["margin"] for s in rows], 2.0),
+            "accent": list(_mode([tuple(s["accent"]) for s in rows], (31,78,121))),
+            "table_fill": _mode([s["table_fill"] for s in rows], "DCEAF5"),
+            "font_name": _mode([s["font_name"] for s in rows], "Arial"),
+            "table_font_size": _median([s["table_font_size"] for s in rows], 10),
+            "body_color": list(_mode([tuple(s.get("body_color", (38,50,56))) for s in rows], (38,50,56))),
+            "title_color": list(_mode([tuple(s.get("title_color", s.get("accent", (31,78,121)))) for s in rows], (31,78,121))),
+            "heading_color": list(_mode([tuple(s.get("heading_color", s.get("accent", (31,78,121)))) for s in rows], (31,78,121))),
+            "table_border": _mode([s.get("table_border", "C6D2DC") for s in rows], "C6D2DC"),
+            "title_align": _mode([s.get("title_align", "center") for s in rows], "center"),
+            "heading_align": _mode([s.get("heading_align", "right") for s in rows], "right"),
+            "paragraph_align": _mode([s.get("paragraph_align", "right") for s in rows], "right"),
+            "sample_count": len(rows),
+        }
+    profile["document_profiles"] = document_profiles
     if neural.get("available"):
         profile["training_method"] = "deep_denoising_autoencoder_plus_statistical_features"
 
@@ -423,12 +472,17 @@ def train_style_profile(paths, name, library_path=None):
     return profile
 
 
-def get_learned_profile(name, library_path=None):
+def get_learned_profile(name, library_path=None, document_type=None):
     library = load_style_library(library_path)
     if name not in library:
         raise ValueError(f"لم يتم العثور على الأسلوب المدرّب: {name}")
-    item = library[name]
-    neural = item.get("neural_profile") if item.get("neural_training", {}).get("available") else None
+    item = dict(library[name])
+    if document_type and document_type in item.get("document_profiles", {}):
+        item.update(item["document_profiles"][document_type])
+        # Keep the library name stable; the predicted category is reported separately.
+    neural = (item.get("neural_profile")
+              if not document_type and item.get("neural_training", {}).get("available")
+              else None)
     def learned(key, default, weight=0.35):
         base = item.get(key, default)
         candidate = neural.get(key) if neural else None
@@ -459,5 +513,7 @@ def get_learned_profile(name, library_path=None):
         "title_align": learned("title_align", "center", 0.5),
         "heading_align": learned("heading_align", "right", 0.5),
         "paragraph_align": learned("paragraph_align", "right", 0.5),
-        "neural_training": item.get("neural_training", {"available": False})
+        "neural_training": item.get("neural_training", {"available": False}),
+        "semantic_training": item.get("semantic_training", {"available": False}),
+        "semantic_model": item.get("semantic_model")
     }
