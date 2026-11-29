@@ -212,6 +212,7 @@ class MainWindow(QMainWindow):
         feedback_row.addWidget(self.reject_feedback_btn)
         layout.addLayout(feedback_row)
         self.last_feedback_profile = None
+        self.last_feedback_snapshot = {}
         self.last_output = None
         self.last_html_output = None
         self.last_analysis = None
@@ -425,6 +426,7 @@ class MainWindow(QMainWindow):
             self.last_output = str(destination)
             self.last_html_output = stats.get("html_output")
             self.last_feedback_profile = stats.get("feedback_profile_key")
+            self.last_feedback_snapshot = stats.get("feedback_style_snapshot", {})
             self.accept_feedback_btn.setEnabled(bool(self.last_feedback_profile))
             self.reject_feedback_btn.setEnabled(bool(self.last_feedback_profile))
             self.preview_after_btn.setEnabled(True)
@@ -448,6 +450,8 @@ class MainWindow(QMainWindow):
                 f"تقييم جودة التنسيق: {stats.get('quality_report', {}).get('score', 'غير متاح')}/100 "
                 f"({stats.get('quality_report', {}).get('label', 'غير متاح')})\n"
                 f"سجل قبول/رفض هذا القالب: {stats.get('profile_feedback', {}).get('accepted', 0)} قبول / "
+                f"{stats.get('profile_feedback', {}).get('rejected', 0)} رفض\n"
+                f"التفضيلات الشخصية المطبقة: {', '.join(stats.get('learned_preferences', {}).get('dimensions', [])) or 'لا توجد بيانات كافية بعد'}\n"
                 f"{stats.get('profile_feedback', {}).get('rejected', 0)} رفض\n"
                 f"فحوصات الجودة:\n" +
                 "\n".join(
@@ -477,7 +481,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "التقييم", "لا يوجد قالب تنسيق مرتبط بالنتيجة الحالية.")
             return
         try:
-            from feedback_learning import record_format_feedback
+            from feedback_learning import record_format_feedback, get_dimension_learning_summary
             corrections = []
             if not accepted:
                 labels = ["الخطوط والأحجام", "الألوان", "المسافات", "الجداول", "اتجاه العربية", "تخطيط الصفحة", "أخرى"]
@@ -485,22 +489,36 @@ class MainWindow(QMainWindow):
                 selected, ok = QInputDialog.getItem(
                     self, "سبب رفض التنسيق", "ما الجانب الذي يحتاج إلى تصحيح؟", labels, 0, False
                 )
-                if ok and selected in labels:
-                    corrections = [keys[labels.index(selected)]]
+                if not ok:
+                    return
+                corrections = [keys[labels.index(selected)]]
+            rating, rating_ok = QInputDialog.getInt(
+                self, "تقييم النتيجة", "قيّم التنسيق من 1 إلى 5 (يمكن إلغاء التقييم):", 5, 1, 5, 1
+            )
             summary = record_format_feedback(
-                self.last_feedback_profile, accepted=accepted, corrections=corrections
+                self.last_feedback_profile, accepted=accepted,
+                rating=rating if rating_ok else None,
+                corrections=corrections,
+                style_snapshot=self.last_feedback_snapshot,
             )
             decision = "اعتماد" if accepted else "رفض"
-            self.status.setText(f"تم تسجيل {decision} القالب. إجمالي الملاحظات: {summary['feedback_count']}.")
+            dimensions = get_dimension_learning_summary()
+            ready = [key for key, value in dimensions.items() if value["active"]]
+            self.status.setText(
+                f"تم تسجيل {decision} النتيجة. إجمالي الملاحظات: {summary['feedback_count']}."
+            )
             self.report.append(
                 f"\nتغذية راجعة: {decision} القالب «{self.last_feedback_profile}». "
                 f"قبول: {summary['accepted']}، رفض: {summary['rejected']}، "
-                f"تأثير التعلم الحالي: {summary['recommendation_adjustment']:+.3f}"
+                f"متوسط التقييم: {summary['average_rating'] or 'لم يُقيّم'}\n"
+                f"أبعاد التنسيق التي اكتمل تعلمها: {', '.join(ready) or 'تحتاج إلى أمثلة مقبولة وتصحيحات إضافية'}"
             )
             self.accept_feedback_btn.setEnabled(False)
             self.reject_feedback_btn.setEnabled(False)
-            QMessageBox.information(self, "تم حفظ الملاحظة",
-                "تم حفظ قرارك محليًا. ستؤثر الملاحظات المتكررة تدريجيًا في ترتيب القوالب المستقبلية.")
+            QMessageBox.information(
+                self, "تم حفظ الملاحظة",
+                "تم حفظ تقييمك محليًا. سيتعلم البرنامج تفضيلات كل بُعد بصورة مستقلة عند توافر أمثلة كافية."
+            )
         except Exception as exc:
             QMessageBox.critical(self, "تعذر حفظ الملاحظة", str(exc))
 
