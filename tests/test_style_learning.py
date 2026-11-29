@@ -93,6 +93,36 @@ class StyleLearningTests(unittest.TestCase):
             self.assertGreaterEqual(selected["structure_match_score"], 0.0)
             self.assertLessEqual(selected["structure_match_score"], 1.0)
 
+    def test_rejects_low_confidence_template_and_uses_category_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = root / "first.html"
+            second = root / "second.html"
+            first.write_text(
+                '<style>body{font-size:12pt} h1{font-size:22pt;color:#123456}</style>'
+                '<h1>تقرير</h1><p>فقرة قصيرة</p>',
+                encoding="utf-8"
+            )
+            second.write_text(
+                '<style>body{font-size:10pt} h1{font-size:18pt;color:#654321}</style>'
+                + ''.join(f'<p>فقرة طويلة جدًا رقم {i} تتضمن تفاصيل كثيرة.</p>' for i in range(12)),
+                encoding="utf-8"
+            )
+            library = root / "styles.json"
+            profile = train_style_profile(
+                [first, second], "ملف الثقة", library,
+                document_type="تقرير إداري"
+            )
+            empty_document = Document()
+            selected = get_learned_profile(
+                "ملف الثقة", library, "تقرير إداري", empty_document
+            )
+            self.assertFalse(selected["structure_match_accepted"])
+            self.assertIsNone(selected["matched_example"])
+            self.assertIsNotNone(selected["structure_match_score"])
+            self.assertLess(selected["structure_match_score"], 0.55)
+            self.assertEqual(selected["font_size"], profile["font_size"])
+
     def test_rejects_empty_training_set(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(ValueError):
