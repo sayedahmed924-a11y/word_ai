@@ -791,6 +791,13 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         "تم تطبيق تنسيق محلي دون إعادة صياغة النصوص أو تغيير القيم. "
         "يجب مراجعة الملف قبل الاعتماد الرسمي."
     )
+    # Assess the candidate in memory before writing the final DOCX.
+    from quality_assessment import evaluate_format_quality
+    stats["quality_report"] = evaluate_format_quality(doc, profile, rtl=rtl)
+    if stats["quality_report"]["score"] < 75:
+        stats["warnings"].append(
+            "تقييم جودة التنسيق أقل من 75/100؛ راجع توصيات الجودة قبل اعتماد الملف."
+        )
     destination.parent.mkdir(parents=True, exist_ok=True)
     doc.save(str(destination))
 

@@ -430,7 +430,19 @@ class MainWindow(QMainWindow):
                 f"قالب التنسيق: {stats['style_profile']}\n"
                 f"أقرب نموذج تصميم: {stats.get('matched_example') or 'استخدم متوسط الفئة'}\n"
                 f"درجة تشابه بنية المستند: {stats.get('structure_match_score') if stats.get('structure_match_score') is not None else 'غير متاحة'}\n"
-                f"مقارنة النص بعد الحفظ: {'مطابق' if stats['content_verified'] else 'يحتاج مراجعة'}\n\n"
+                f"مقارنة النص بعد الحفظ: {'مطابق' if stats['content_verified'] else 'يحتاج مراجعة'}\n"
+                f"تقييم جودة التنسيق: {stats.get('quality_report', {}).get('score', 'غير متاح')}/100 "
+                f"({stats.get('quality_report', {}).get('label', 'غير متاح')})\n"
+                f"فحوصات الجودة:\n" +
+                "\n".join(
+                    f"- {item['name']}: {item['score']}%"
+                    for item in stats.get('quality_report', {}).get('checks', [])
+                ) + "\n" +
+                "توصيات التحسين:\n" +
+                "\n".join(
+                    f"- [{item['severity']}] {item['title']}: {item['detail']}"
+                    for item in stats.get('quality_report', {}).get('recommendations', [])
+                ) + "\n\n" +
                 f"ملف Word الناتج:\n{destination}\n"
                 f"ملف HTML المنسق:\n{stats.get('html_output') or 'تعذر إنشاؤه'}\n\n"
                 "ملاحظات المحرك:\n" + "\n".join(stats["warnings"]) + "\n\n"
