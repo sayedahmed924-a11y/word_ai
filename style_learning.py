@@ -321,6 +321,13 @@ def train_style_profile(paths, name, library_path=None):
             errors.append(f"{path.name}: {exc}")
     if not samples:
         raise ValueError("لم يتم تحليل أي نموذج صالح.\n" + "\n".join(errors))
+    # Continue learning an existing named profile instead of replacing its history.
+    library_path_obj = Path(library_path) if library_path else default_library_path()
+    existing_library = load_style_library(library_path_obj)
+    previous = existing_library.get(name, {})
+    previous_samples = previous.get("samples", []) if isinstance(previous, dict) else []
+    samples = list(previous_samples) + samples
+
     profile = {
         "label": name,
         "font_size": _median([s["font_size"] for s in samples], 11),
@@ -340,7 +347,7 @@ def train_style_profile(paths, name, library_path=None):
         "samples": samples,
         "training_method": "statistical_style_imitation"
     }
-    path = Path(library_path) if library_path else default_library_path()
+    path = library_path_obj
     path.parent.mkdir(parents=True, exist_ok=True)
     library = load_style_library(path)
     library[name] = profile
