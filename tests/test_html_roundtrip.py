@@ -103,6 +103,31 @@ th { background-color: #dceaf5; color: #145078; font-weight: bold; }
             self.assertEqual(str(imported_run.font.color.rgb), "BE141E")
             self.assertEqual(result.tables[0].cell(0, 0).text, "الاسم")
 
+    def test_imports_local_and_embedded_raster_images_safely(self):
+        import base64
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            png = base64.b64decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/"
+                "l9sAAAAASUVORK5CYII="
+            )
+            (root / "pixel.png").write_bytes(png)
+            html = root / "images.html"
+            html.write_text(
+                '<p>محلي <img src="pixel.png" alt="pixel"></p>'
+                '<p>مضمن <img src="data:image/png;base64,' + base64.b64encode(png).decode("ascii") + '"></p>'
+                '<p>خارجي <img src="https://example.invalid/image.png" alt="remote"></p>'
+                '<p>SVG <img src="data:image/svg+xml,%3Csvg%3E"></p>',
+                encoding="utf-8"
+            )
+            output = root / "images.docx"
+            result = import_styled_html_to_docx(html, output)
+            doc = Document(output)
+            pictures = sum(len(p._p.xpath(".//w:drawing")) for p in doc.paragraphs)
+            self.assertEqual(pictures, 2)
+            self.assertTrue(any("لا يتم تحميل الصور من الإنترنت" in w for w in result["warnings"]))
+            self.assertTrue(any("غير مدعوم أو غير آمن" in w for w in result["warnings"]))
+
     def test_import_reads_local_linked_css_without_network(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
