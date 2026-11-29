@@ -4,7 +4,9 @@ from pathlib import Path
 
 from docx import Document
 
-from smart_engine import format_smart_document\n\nfrom document_intelligence import (
+from smart_engine import format_smart_document
+
+from document_intelligence import (
     analyze_docx, analyze_html_template, build_format_plan,
     classify_document, compare_docx_text, extract_signals,
 )
