@@ -221,6 +221,27 @@ class SmartEngineTests(unittest.TestCase):
             self.assertEqual(rebuilt.tables[0].cell(2, 2).text, "عمارة")
 
 
+    def test_extracts_vertical_key_value_student_forms(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "vertical_form.docx"
+            doc = Document()
+            table = doc.add_table(rows=0, cols=2)
+            for label, value in [
+                ("اسم الطالب", "أحمد"),
+                ("الرقم الجامعي", "20270001"),
+                ("القسم", "مدني"),
+                ("اسم الطالب", "سارة"),
+                ("الرقم الجامعي", "20270002"),
+                ("القسم", "عمارة"),
+            ]:
+                cells = table.add_row().cells
+                cells[0].text, cells[1].text = label, value
+            doc.save(source)
+            result = analyze_document_structure(source)
+            self.assertEqual(result["table_record_count"], 2)
+            self.assertEqual(result["records"][1]["fields"]["اسم الطالب"], "سارة")
+
+
 
 if __name__ == "__main__":
     unittest.main()
