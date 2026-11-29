@@ -132,3 +132,384 @@ def export_docx_as_styled_html(docx_path, html_path, profile, title="معاين�
 def write_html_preview_for_word(docx_path, profile):
     target = Path(docx_path).with_suffix(".html")
     return export_docx_as_styled_html(docx_path, target, profile)
+
+def import_styled_html_to_docx(html_path, docx_path, rtl=True):
+    """Import semantic HTML into DOCX while retaining block order, tables and inline emphasis.
+
+    Supported: h1-h6, p, div/section/article, ul/ol/li, table/tr/th/td,
+    strong/b, em/i, u, br and a safe subset of CSS declarations.
+    Scripts, external resources and active content are never executed.
+    """
+    import re
+    from html.parser import HTMLParser
+    from pathlib import Path
+    from docx import Document
+    from docx.shared import Cm, Pt, RGBColor
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    source = Path(html_path).resolve()
+    target = Path(docx_path)
+    raw = source.read_text(encoding="utf-8-sig", errors="replace")
+    css_text = "\n".join(re.findall(r"<style\b[^>]*>(.*?)</style\s*>", raw, re.I | re.S))
+    for href in re.findall(r"""<link\b[^>]*href\s*=\s*["']([^"']+\.css(?:\?[^"']*)?)["'][^>]*>""", raw, re.I):
+        if re.match(r"^(?:[a-z]+:|//)", href, re.I):
+            continue
+        local = (source.parent / href.split("?", 1)[0].split("#", 1)[0]).resolve()
+        try:
+            if local.is_file() and source.parent in local.parents:
+                css_text += "\n" + local.read_text(encoding="utf-8-sig", errors="replace")
+        except OSError:
+            pass
+
+    def declarations(value):
+        result = {}
+        for item in (value or "").split(";"):
+            if ":" in item:
+                key, val = item.split(":", 1)
+                result[key.strip().lower()] = val.strip().lower()
+        return result
+
+    rules = []
+    css_text = re.sub(r"/\*.*?\*/", "", css_text, flags=re.S)
+    for selector_group, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css_text):
+        props = declarations(body)
+        for selector in selector_group.split(","):
+            selector = selector.strip().lower()
+            if selector and not selector.startswith("@"):
+                rules.append((selector, props))
+
+    def css_length(value, default=None):
+        if not value:
+            return default
+        match = re.search(r"(-?\d+(?:\.\d+)?)\s*(pt|px|em|rem|cm|mm|in)?", value)
+        if not match:
+            return default
+        amount = float(match.group(1))
+        unit = (match.group(2) or "pt").lower()
+        return amount * {"pt": 1, "px": .75, "em": 12, "rem": 12,
+                         "cm": 28.3465, "mm": 2.83465, "in": 72}[unit]
+
+    def css_color(value):
+        if not value:
+            return None
+        value = value.strip().lower()
+        named = {"black": "000000", "white": "FFFFFF", "red": "FF0000",
+                 "blue": "0000FF", "green": "008000", "gray": "808080",
+                 "grey": "808080", "navy": "000080"}
+        if value in named:
+            value = named[value]
+        if re.fullmatch(r"#[0-9a-f]{3}", value):
+            value = "#" + "".join(ch * 2 for ch in value[1:])
+        if re.fullmatch(r"#[0-9a-f]{6}", value):
+            return tuple(int(value[i:i+2], 16) for i in (1, 3, 5))
+        rgb = re.fullmatch(r"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)", value)
+        if rgb:
+            return tuple(max(0, min(255, int(rgb.group(i)))) for i in (1, 2, 3))
+        return None
+
+    def merge_style(tag, attrs):
+        attrs = dict(attrs or [])
+        result = {}
+        classes = attrs.get("class", "").lower().split()
+        element_id = attrs.get("id", "").lower()
+        for selector, props in rules:
+            bits = selector.split()
+            if len(bits) > 2:
+                continue
+            last = bits[-1]
+            matches = last == tag or last == "*" or (last.startswith(".") and last[1:] in classes) or (last.startswith("#") and last[1:] == element_id)
+            if len(bits) == 2:
+                parent = bits[0]
+                matches = matches and (parent in ("body", "html", "div", "section", "article"))
+            if matches:
+                result.update(props)
+        result.update(declarations(attrs.get("style", "")))
+        if tag in ("b", "strong"):
+            result["font-weight"] = "bold"
+        if tag in ("i", "em"):
+            result["font-style"] = "italic"
+        if tag == "u":
+            result["text-decoration"] = "underline"
+        return result
+
+    class Parser(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.blocks = []
+            self.current = None
+            self.table = None
+            self.row = None
+            self.cell = None
+            self.skip = 0
+            self.list_stack = []
+            self.inline_stack = []
+
+        def _new_para(self, tag="p", attrs=None, kind="paragraph"):
+            style = merge_style(tag, attrs or [])
+            level = len(self.list_stack)
+            self.current = {"kind": kind, "tag": tag, "style": style,
+                            "runs": [], "level": level,
+                            "list_type": self.list_stack[-1] if self.list_stack else "ul"}
+        def _flush(self):
+            if self.current is not None:
+                if any(run["text"].strip() for run in self.current["runs"]):
+                    self.blocks.append(self.current)
+                self.current = None
+        def _add_text(self, value):
+            if not value:
+                return
+            style = dict(self.inline_stack[-1]) if self.inline_stack else {}
+            if self.cell is not None:
+                self.cell["runs"].append({"text": value, "style": style})
+                return
+            if self.current is None:
+                self._new_para("p")
+            self.current["runs"].append({"text": value, "style": style})
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag in ("script", "noscript", "iframe", "object", "svg"):
+                self.skip += 1
+                return
+            if self.skip:
+                return
+            if tag == "style":
+                self.skip += 1
+                return
+            if tag in ("ul", "ol"):
+                self._flush()
+                self.list_stack.append(tag)
+                return
+            if tag == "table":
+                self._flush()
+                self.table = {"kind": "table", "rows": []}
+                return
+            if tag == "tr" and self.table is not None:
+                self.row = []
+                return
+            if tag in ("td", "th") and self.row is not None:
+                self.cell = {"runs": [], "header": tag == "th",
+                             "colspan": max(1, min(12, int(attrs.get("colspan", "1") or 1)))}
+                return
+            if tag == "br":
+                self._add_text("\n")
+                return
+            if tag in ("img",):
+                alt = attrs.get("alt", "").strip()
+                if alt:
+                    self._add_text("[صورة: " + alt + "]")
+                return
+            if tag in ("p", "h1", "h2", "h3", "h4", "h5", "h6", "li"):
+                self._flush()
+                kind = "list" if tag == "li" else "paragraph"
+                self._new_para(tag, list(attrs.items()), kind)
+                return
+            if tag in ("div", "section", "article", "header", "footer"):
+                if self.current is not None:
+                    self._add_text("\n")
+                elif self.cell is None:
+                    self._new_para(tag, list(attrs.items()))
+                return
+            if tag in ("strong", "b", "em", "i", "u", "span", "a", "small", "sup", "sub"):
+                base = dict(self.inline_stack[-1]) if self.inline_stack else {}
+                base.update(merge_style(tag, list(attrs.items())))
+                if tag == "sup":
+                    base["vertical-align"] = "superscript"
+                if tag == "sub":
+                    base["vertical-align"] = "subscript"
+                self.inline_stack.append(base)
+
+        def handle_endtag(self, tag):
+            if tag in ("script", "noscript", "iframe", "object", "svg", "style"):
+                if self.skip:
+                    self.skip -= 1
+                return
+            if self.skip:
+                return
+            if tag in ("strong", "b", "em", "i", "u", "span", "a", "small", "sup", "sub"):
+                if self.inline_stack:
+                    self.inline_stack.pop()
+                return
+            if tag in ("p", "h1", "h2", "h3", "h4", "h5", "h6", "li"):
+                self._flush()
+                return
+            if tag in ("ul", "ol"):
+                self._flush()
+                if self.list_stack:
+                    self.list_stack.pop()
+                return
+            if tag in ("td", "th") and self.cell is not None:
+                self.row.append(self.cell)
+                self.cell = None
+                return
+            if tag == "tr" and self.table is not None and self.row is not None:
+                if self.row:
+                    self.table["rows"].append(self.row)
+                self.row = None
+                return
+            if tag == "table" and self.table is not None:
+                if self.row:
+                    self.table["rows"].append(self.row)
+                    self.row = None
+                self.blocks.append(self.table)
+                self.table = None
+                return
+            if tag in ("div", "section", "article", "header", "footer"):
+                self._flush()
+
+        def handle_data(self, data):
+            if not self.skip:
+                self._add_text(data)
+
+    parser = Parser()
+    parser.feed(raw)
+    parser.close()
+    parser._flush()
+
+    doc = Document()
+    warnings = []
+    # Read basic page margins from @page declarations.
+    page_rule = re.search(r"@page[^{]*\{([^}]*)\}", css_text, re.I)
+    if page_rule:
+        page_props = declarations(page_rule.group(1))
+        margin = css_length(page_props.get("margin"))
+        if margin is not None:
+            for section in doc.sections:
+                section.top_margin = section.bottom_margin = Pt(margin)
+                section.left_margin = section.right_margin = Pt(margin)
+
+    def apply_paragraph_style(paragraph, tag, style, level=0):
+        align = style.get("text-align", "")
+        paragraph.alignment = {"right": WD_ALIGN_PARAGRAPH.RIGHT,
+                               "left": WD_ALIGN_PARAGRAPH.LEFT,
+                               "center": WD_ALIGN_PARAGRAPH.CENTER,
+                               "justify": WD_ALIGN_PARAGRAPH.JUSTIFY}.get(align, WD_ALIGN_PARAGRAPH.RIGHT if rtl else WD_ALIGN_PARAGRAPH.LEFT)
+        paragraph.paragraph_format.keep_with_next = tag in ("h1", "h2", "h3", "h4", "h5", "h6")
+        margin_bottom = css_length(style.get("margin-bottom"))
+        if margin_bottom is not None:
+            paragraph.paragraph_format.space_after = Pt(margin_bottom)
+        margin_top = css_length(style.get("margin-top"))
+        if margin_top is not None:
+            paragraph.paragraph_format.space_before = Pt(margin_top)
+        indent = css_length(style.get("margin-right" if rtl else "margin-left"))
+        if indent:
+            paragraph.paragraph_format.left_indent = Pt(indent) if not rtl else None
+            paragraph.paragraph_format.right_indent = Pt(indent) if rtl else None
+        if rtl:
+            ppr = paragraph._p.get_or_add_pPr()
+            bidi = ppr.find(qn("w:bidi"))
+            if bidi is None:
+                bidi = OxmlElement("w:bidi")
+                ppr.append(bidi)
+            bidi.set(qn("w:val"), "1")
+        paragraph.paragraph_format.line_spacing = 1.15
+
+    def add_runs(paragraph, runs, base_style=None):
+        base_style = base_style or {}
+        for item in runs:
+            text_value = item["text"]
+            if not text_value:
+                continue
+            style = dict(base_style)
+            style.update(item.get("style", {}))
+            run = paragraph.add_run(text_value)
+            weight = style.get("font-weight", "").lower()
+            run.bold = weight in ("bold", "bolder") or (weight.isdigit() and int(weight) >= 600)
+            run.italic = style.get("font-style", "").lower() == "italic"
+            decoration = style.get("text-decoration", "").lower()
+            run.underline = "underline" in decoration
+            name = style.get("font-family")
+            if name:
+                run.font.name = name.strip(" '\"").split(",")[0]
+                rpr = run._element.get_or_add_rPr()
+                fonts = rpr.rFonts
+                if fonts is None:
+                    fonts = OxmlElement("w:rFonts")
+                    rpr.insert(0, fonts)
+                for key in ("ascii", "hAnsi", "cs", "eastAsia"):
+                    fonts.set(qn("w:" + key), run.font.name)
+            size = css_length(style.get("font-size"))
+            if size:
+                run.font.size = Pt(size)
+            color = css_color(style.get("color"))
+            if color:
+                run.font.color.rgb = RGBColor(*color)
+            background = css_color(style.get("background-color"))
+            if background:
+                rpr = run._element.get_or_add_rPr()
+                highlight = OxmlElement("w:shd")
+                highlight.set(qn("w:fill"), "%02X%02X%02X" % background)
+                rpr.append(highlight)
+            if style.get("vertical-align") in ("super", "superscript"):
+                run.font.superscript = True
+            if style.get("vertical-align") in ("sub", "subscript"):
+                run.font.subscript = True
+
+    for block in parser.blocks:
+        if block["kind"] in ("paragraph", "list"):
+            tag = block["tag"]
+            if block["kind"] == "list":
+                style_name = "List Number" if block.get("list_type") == "ol" else "List Bullet"
+                try:
+                    paragraph = doc.add_paragraph(style=style_name)
+                except KeyError:
+                    paragraph = doc.add_paragraph()
+                    prefix = "1. " if style_name == "List Number" else "• "
+                    paragraph.add_run(prefix)
+                paragraph.paragraph_format.left_indent = Cm(0.5 * block.get("level", 1))
+                paragraph.paragraph_format.right_indent = Cm(0.5 * block.get("level", 1)) if rtl else None
+            else:
+                level = int(tag[1]) if tag in ("h1", "h2", "h3", "h4", "h5", "h6") else 0
+                paragraph = doc.add_paragraph(style=("Title" if tag == "h1" else f"Heading {level}" if level else "Normal"))
+            apply_paragraph_style(paragraph, tag, block["style"], block.get("level", 0))
+            add_runs(paragraph, block["runs"], block["style"])
+        elif block["kind"] == "table":
+            rows = block["rows"]
+            if not rows:
+                continue
+            cols = max(len(row) for row in rows)
+            table = doc.add_table(rows=0, cols=cols)
+            table.alignment = WD_TABLE_ALIGNMENT.CENTER
+            try:
+                table.style = "Table Grid"
+            except Exception:
+                pass
+            for row_index, source_row in enumerate(rows):
+                cells = table.add_row().cells
+                col = 0
+                for source_cell in source_row:
+                    if col >= cols:
+                        break
+                    count = min(source_cell["colspan"], cols - col)
+                    cell = cells[col]
+                    cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+                    p = cell.paragraphs[0]
+                    p.alignment = WD_ALIGN_PARAGRAPH.RIGHT if rtl else WD_ALIGN_PARAGRAPH.LEFT
+                    add_runs(p, source_cell["runs"])
+                    if source_cell["header"] or row_index == 0:
+                        tcpr = cell._tc.get_or_add_tcPr()
+                        shade = OxmlElement("w:shd")
+                        shade.set(qn("w:fill"), "DCEAF5")
+                        tcpr.append(shade)
+                    if count > 1:
+                        try:
+                            cell.merge(cells[col + count - 1])
+                        except Exception:
+                            warnings.append("تعذر تطبيق دمج بعض خلايا colspan في أحد الجداول.")
+                    col += count
+            # Header row and table grid are preserved; rowspan is intentionally not guessed.
+    if not parser.blocks:
+        raise ValueError("لم يتم العثور على محتوى HTML قابل للتحويل.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    doc.core_properties.title = source.stem
+    doc.core_properties.comments = "تم الاستيراد من HTML محليًا مع الحفاظ على ترتيب الفقرات والعناوين والقوائم والجداول المدعومة."
+    doc.save(str(target))
+    return {
+        "paragraphs": sum(1 for b in parser.blocks if b["kind"] in ("paragraph", "list")),
+        "tables": sum(1 for b in parser.blocks if b["kind"] == "table"),
+        "list_items": sum(1 for b in parser.blocks if b["kind"] == "list"),
+        "warnings": warnings,
+        "output": str(target),
+    }
