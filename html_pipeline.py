@@ -201,10 +201,14 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
     Scripts, external resources and active content are never executed.
     """
     import re
+    import base64
+    import binascii
+    import io
     from html.parser import HTMLParser
     from pathlib import Path
+    from urllib.parse import unquote
     from docx import Document
-    from docx.shared import Cm, Pt, RGBColor
+    from docx.shared import Cm, Pt, RGBColor, Inches
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
     from docx.oxml import OxmlElement
@@ -300,6 +304,51 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
             result["text-decoration"] = "underline"
         return result
 
+    warnings = []
+
+    def load_image(attrs):
+        """Load only bounded local images or bounded raster data URIs."""
+        attrs = dict(attrs or [])
+        src = (attrs.get("src") or "").strip()
+        if not src:
+            return None
+        payload = None
+        mime = ""
+        try:
+            if src.lower().startswith("data:"):
+                header, encoded = src.split(",", 1)
+                mime = header[5:].split(";", 1)[0].lower()
+                if mime not in ("image/png", "image/jpeg", "image/jpg", "image/gif", "image/bmp", "image/tiff"):
+                    warnings.append("تم تجاهل صورة بنوع غير مدعوم أو غير آمن.")
+                    return None
+                if ";base64" in header.lower():
+                    payload = base64.b64decode(encoded, validate=True)
+                else:
+                    from urllib.parse import unquote_to_bytes
+                    payload = unquote_to_bytes(encoded)
+            else:
+                if re.match(r"^(?:[a-z]+:|//)", src, re.I):
+                    warnings.append("تم تجاهل صورة خارجية؛ لا يتم تحميل الصور من الإنترنت.")
+                    return None
+                local = (source.parent / unquote(src.split("?", 1)[0].split("#", 1)[0])).resolve()
+                if source.parent not in local.parents or not local.is_file():
+                    warnings.append("تم تجاهل صورة محلية خارج مجلد المصدر أو غير موجودة.")
+                    return None
+                if local.stat().st_size > 8 * 1024 * 1024:
+                    warnings.append("تم تجاهل صورة يتجاوز حجمها 8 ميجابايت.")
+                    return None
+                payload = local.read_bytes()
+                mime = ({"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+                         "gif": "image/gif", "bmp": "image/bmp", "tif": "image/tiff",
+                         "tiff": "image/tiff"}.get(local.suffix.lower().lstrip("."), ""))
+            if not payload or len(payload) > 8 * 1024 * 1024:
+                warnings.append("تم تجاهل صورة فارغة أو يتجاوز حجمها 8 ميجابايت.")
+                return None
+            return {"data": payload, "mime": mime, "attrs": attrs}
+        except (OSError, ValueError, binascii.Error) as exc:
+            warnings.append("تعذر قراءة صورة: " + str(exc))
+            return None
+
     class Parser(HTMLParser):
         def __init__(self):
             super().__init__(convert_charrefs=True)
@@ -320,7 +369,8 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
                             "list_type": self.list_stack[-1] if self.list_stack else "ul"}
         def _flush(self):
             if self.current is not None:
-                if any(run["text"].strip() for run in self.current["runs"]):
+                if any((run.get("kind") == "image") or run.get("text", "").strip()
+                       for run in self.current["runs"]):
                     self.blocks.append(self.current)
                 self.current = None
         def _add_text(self, value):
@@ -333,6 +383,21 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
             if self.current is None:
                 self._new_para("p")
             self.current["runs"].append({"text": value, "style": style})
+        def _add_image(self, attrs):
+            image = load_image(attrs)
+            if image is None:
+                alt = dict(attrs or []).get("alt", "").strip()
+                if alt:
+                    self._add_text("[صورة: " + alt + "]")
+                return
+            item = {"kind": "image", "image": image,
+                    "style": dict(self.inline_stack[-1]) if self.inline_stack else {}}
+            if self.cell is not None:
+                self.cell["runs"].append(item)
+            else:
+                if self.current is None:
+                    self._new_para("p")
+                self.current["runs"].append(item)
         def handle_starttag(self, tag, attrs):
             attrs = dict(attrs)
             if tag in ("script", "noscript", "iframe", "object", "svg"):
@@ -362,10 +427,8 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
             if tag == "br":
                 self._add_text("\n")
                 return
-            if tag in ("img",):
-                alt = attrs.get("alt", "").strip()
-                if alt:
-                    self._add_text("[صورة: " + alt + "]")
+            if tag == "img":
+                self._add_image(list(attrs.items()))
                 return
             if tag in ("p", "h1", "h2", "h3", "h4", "h5", "h6", "li"):
                 self._flush()
@@ -435,7 +498,6 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
     parser._flush()
 
     doc = Document()
-    warnings = []
     # Read basic page margins from @page declarations.
     page_rule = re.search(r"@page[^{]*\{([^}]*)\}", css_text, re.I)
     if page_rule:
@@ -487,7 +549,26 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
     def add_runs(paragraph, runs, base_style=None):
         base_style = base_style or {}
         for item in runs:
-            text_value = item["text"]
+            if item.get("kind") == "image":
+                image = item["image"]
+                stream = io.BytesIO(image["data"])
+                run = paragraph.add_run()
+                attrs = image.get("attrs", {})
+                width_value = attrs.get("width") or item.get("style", {}).get("width")
+                height_value = attrs.get("height") or item.get("style", {}).get("height")
+                width_pt = css_length(width_value)
+                height_pt = css_length(height_value)
+                if width_pt and height_pt:
+                    run.add_picture(stream, width=Inches(min(width_pt / 72.0, 6.2)),
+                                    height=Inches(min(height_pt / 72.0, 8.5)))
+                elif width_pt:
+                    run.add_picture(stream, width=Inches(min(width_pt / 72.0, 6.2)))
+                elif height_pt:
+                    run.add_picture(stream, height=Inches(min(height_pt / 72.0, 8.5)))
+                else:
+                    run.add_picture(stream, width=Inches(3.0))
+                continue
+            text_value = item.get("text", "")
             if not text_value:
                 continue
             style = dict(base_style)
