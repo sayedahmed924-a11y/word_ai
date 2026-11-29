@@ -264,7 +264,7 @@ def _canonical_field(label):
 
 
 def _extract_existing_table_records(doc):
-    """Extract student rows from flat tables, allowing title rows before the header."""
+    """Extract records from flat header tables and vertical key/value form tables."""
     records = []
     for table_index, table in enumerate(doc.tables, start=1):
         if not table.rows:
@@ -280,30 +280,62 @@ def _extract_existing_table_records(doc):
             if len(set(positions.values())) >= 2:
                 header_index, recognized_positions = candidate_index, positions
                 break
-        if header_index is None:
+
+        if header_index is not None:
+            for row_index, row in enumerate(table.rows[header_index + 1:], start=header_index + 2):
+                labels = [_canonical_field(cell.text) for cell in row.cells]
+                if len(set(field for field in labels if field in FIELD_ALIASES)) >= 2:
+                    continue
+                fields = {}
+                for col_index, field in recognized_positions.items():
+                    if col_index < len(row.cells):
+                        value = _clean(row.cells[col_index].text)
+                        if value:
+                            fields[field] = value
+                if len(fields) >= 2:
+                    records.append({
+                        "fields": fields,
+                        "recognized_fields": list(fields),
+                        "confidence": "مرتفع" if len(fields) >= 3 else "متوسط",
+                        "source": "table",
+                        "table_index": table_index,
+                        "row_index": row_index,
+                    })
             continue
 
-        for row_index, row in enumerate(table.rows[header_index + 1:], start=header_index + 2):
-            labels = [_canonical_field(cell.text) for cell in row.cells]
-            if len(set(field for field in labels if field in FIELD_ALIASES)) >= 2:
-                # Repeated header row inside a continued table.
+        # Some Word forms store one field per row: first cell is the label,
+        # second cell is the value. Repeated labels start a new student record.
+        groups, current = [], {}
+        group_start = 1
+        for row_index, row in enumerate(table.rows, start=1):
+            if len(row.cells) < 2:
                 continue
-            fields = {}
-            for col_index, field in recognized_positions.items():
-                if col_index < len(row.cells):
-                    value = _clean(row.cells[col_index].text)
-                    if value:
-                        fields[field] = value
-            if len(fields) < 2:
+            label = _canonical_field(row.cells[0].text)
+            value = _clean(row.cells[1].text)
+            if label not in FIELD_ALIASES or not value:
+                if current:
+                    groups.append((group_start, current))
+                    current = {}
                 continue
-            records.append({
-                "fields": fields,
-                "recognized_fields": list(fields),
-                "confidence": "مرتفع" if len(fields) >= 3 else "متوسط",
-                "source": "table",
-                "table_index": table_index,
-                "row_index": row_index,
-            })
+            if label in current:
+                groups.append((group_start, current))
+                current = {}
+                group_start = row_index
+            elif not current:
+                group_start = row_index
+            current[label] = value
+        if current:
+            groups.append((group_start, current))
+        for row_index, fields in groups:
+            if len(fields) >= 2 and ("اسم الطالب" in fields or "الرقم الجامعي" in fields):
+                records.append({
+                    "fields": fields,
+                    "recognized_fields": list(fields),
+                    "confidence": "مرتفع" if len(fields) >= 3 else "متوسط",
+                    "source": "table",
+                    "table_index": table_index,
+                    "row_index": row_index,
+                })
     return records
 
 def _audit_student_records(records, headers):
