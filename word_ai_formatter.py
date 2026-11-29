@@ -14,7 +14,7 @@ try:
     from PySide6.QtWidgets import (
         QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
         QLabel, QPushButton, QFileDialog, QLineEdit, QTextEdit, QProgressBar,
-        QMessageBox, QGroupBox, QCheckBox, QComboBox
+        QMessageBox, QGroupBox, QCheckBox, QComboBox, QProgressDialog
     )
     from PySide6.QtCore import Qt
 except ImportError:
@@ -269,11 +269,35 @@ class MainWindow(QMainWindow):
         if not category_ok:
             return
         document_type = None if category == "تحديد تلقائي" else category
+        progress_dialog = None
         try:
             from style_learning import train_style_profile
-            self.status.setText(f"جارٍ تحليل {len(paths)} نموذج وتدريب الشبكتين العصبيتين...")
-            QApplication.processEvents()
-            profile = train_style_profile(paths, name.strip(), document_type=document_type)
+            self.status.setText(f"جارٍ تجهيز {len(paths)} نموذج للتدريب...")
+            progress_dialog = QProgressDialog(
+                "جارٍ بدء تحليل النماذج...", "إلغاء التدريب", 0, len(paths), self
+            )
+            progress_dialog.setWindowTitle("تدريب مكتبة التنسيقات")
+            progress_dialog.setWindowModality(Qt.WindowModal)
+            progress_dialog.setMinimumDuration(0)
+            progress_dialog.setValue(0)
+
+            def report_training_progress(done, total, current_name, accepted, errors):
+                progress_dialog.setMaximum(max(1, total))
+                progress_dialog.setValue(done)
+                progress_dialog.setLabelText(
+                    f"الملف: {current_name}\\n"
+                    f"تمت معالجة: {done} من {total}\\n"
+                    f"النماذج المقبولة: {accepted} | المتعذرة: {errors}"
+                )
+                QApplication.processEvents()
+                if progress_dialog.wasCanceled():
+                    raise RuntimeError("تم إلغاء التدريب بناءً على طلب المستخدم.")
+
+            profile = train_style_profile(
+                paths, name.strip(), document_type=document_type,
+                progress_callback=report_training_progress
+            )
+            progress_dialog.close()
             self.refresh_learned_profiles()
             index = self.profile.findData("learned:" + name.strip())
             if index >= 0:
@@ -310,6 +334,8 @@ class MainWindow(QMainWindow):
                 f"تم تحليل {profile['sample_count']} نموذج وحفظ الأسلوب: {profile['label']}"
             )
         except Exception as exc:
+            if progress_dialog is not None:
+                progress_dialog.close()
             QMessageBox.critical(self, "تعذر التدريب", str(exc))
             self.status.setText("تعذر إنشاء أسلوب من النماذج المحددة.")
 
