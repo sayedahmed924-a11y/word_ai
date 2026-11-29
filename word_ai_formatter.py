@@ -285,8 +285,8 @@ class MainWindow(QMainWindow):
                 progress_dialog.setMaximum(max(1, total))
                 progress_dialog.setValue(done)
                 progress_dialog.setLabelText(
-                    f"الملف: {current_name}\\n"
-                    f"تمت معالجة: {done} من {total}\\n"
+                    f"الملف: {current_name}\n"
+                    f"تمت معالجة: {done} من {total}\n"
                     f"النماذج المقبولة: {accepted} | المتعذرة: {errors}"
                 )
                 QApplication.processEvents()
