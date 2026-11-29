@@ -33,6 +33,21 @@ def test_extract_html_colors_and_sizes(tmp_path):
     assert profile["title_size"] == 18.0
 
 
+def test_local_css_and_inline_styles(tmp_path):
+    css = tmp_path / "theme.css"
+    css.write_text(".special { color: #AA2200; font-size: 20px; }", encoding="utf-8")
+    html = tmp_path / "external.html"
+    html.write_text(
+        '<link rel="stylesheet" href="theme.css">'
+        '<h2 class="special" style="text-align:center">عنوان</h2>',
+        encoding="utf-8",
+    )
+    profile = extract_html_style_profile(html)
+    assert profile["heading_color"] == (170, 34, 0)
+    assert profile["heading_size"] == 15.0
+    assert profile["heading_align"] == "center"
+
+
 def test_contrast_helpers():
     assert contrast_ratio((0, 0, 0), (255, 255, 255)) > 20
     assert contrast_ratio((255, 255, 255), (18, 52, 86)) >= 4.5
