@@ -452,7 +452,6 @@ class MainWindow(QMainWindow):
                 f"سجل قبول/رفض هذا القالب: {stats.get('profile_feedback', {}).get('accepted', 0)} قبول / "
                 f"{stats.get('profile_feedback', {}).get('rejected', 0)} رفض\n"
                 f"التفضيلات الشخصية المطبقة: {', '.join(stats.get('learned_preferences', {}).get('dimensions', [])) or 'لا توجد بيانات كافية بعد'}\n"
-                f"{stats.get('profile_feedback', {}).get('rejected', 0)} رفض\n"
                 f"فحوصات الجودة:\n" +
                 "\n".join(
                     f"- {item['name']}: {item['score']}%"
