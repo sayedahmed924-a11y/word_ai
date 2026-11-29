@@ -89,7 +89,7 @@ th { background-color: #dceaf5; color: #145078; font-weight: bold; }
             }
             export_docx_as_styled_html(original, html, profile)
             html_text = html.read_text(encoding="utf-8")
-            self.assertIn("<strong>", html_text)
+            self.assertIn("font-weight:bold", html_text)
             self.assertIn("font-family:Tahoma", html_text)
             self.assertIn("<ul>", html_text)
             self.assertIn("background-color:#E2F0ED", html_text)
