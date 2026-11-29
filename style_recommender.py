@@ -11,7 +11,7 @@ from style_learning import _document_structure, _structure_distance, get_learned
 MIN_RECOMMENDATION_SCORE = 0.55
 
 
-def recommend_style_profiles(document, library, document_type=None, top_k=3):
+def recommend_style_profiles(document, library, document_type=None, top_k=3, feedback_path=None):
     """Rank learned profiles by their closest compatible training example."""
     if not isinstance(library, dict) or not library:
         return {
@@ -22,6 +22,7 @@ def recommend_style_profiles(document, library, document_type=None, top_k=3):
             "reason": "لا توجد أنماط تدريب محفوظة.",
         }
 
+    from feedback_learning import get_profile_feedback_summary
     target = _document_structure(document)
     ranked = []
     for profile_name, profile in library.items():
@@ -38,11 +39,17 @@ def recommend_style_profiles(document, library, document_type=None, top_k=3):
             type_match = bool(document_type and sample_type == document_type)
             # A category mismatch is penalized, not silently discarded: this
             # permits a useful structural match when no same-category example exists.
-            score = structural_score + (0.08 if type_match else -0.18 if document_type and sample_type else 0.0)
-            score = max(0.0, min(1.0, score))
+            base_score = structural_score + (0.08 if type_match else -0.18 if document_type and sample_type else 0.0)
+            feedback = get_profile_feedback_summary(profile_name, feedback_path)
+            adjustment = feedback["recommendation_adjustment"]
+            score = max(0.0, min(1.0, base_score + adjustment))
             candidate = {
                 "score": score,
                 "structural_score": structural_score,
+                "base_score": max(0.0, min(1.0, base_score)),
+                "feedback_adjustment": adjustment,
+                "feedback_count": feedback["feedback_count"],
+                "average_rating": feedback["average_rating"],
                 "type_match": type_match,
                 "sample_type": sample_type or "غير محدد",
                 "source": sample.get("source", ""),
@@ -66,6 +73,10 @@ def recommend_style_profiles(document, library, document_type=None, top_k=3):
                 "profile_name": item["profile_name"],
                 "score": round(item["score"], 3),
                 "structural_score": round(item["structural_score"], 3),
+                "base_score": round(item["base_score"], 3),
+                "feedback_adjustment": item["feedback_adjustment"],
+                "feedback_count": item["feedback_count"],
+                "average_rating": item["average_rating"],
                 "type_match": item["type_match"],
                 "sample_type": item["sample_type"],
                 "matched_example": item["source"],
@@ -80,9 +91,9 @@ def recommend_style_profiles(document, library, document_type=None, top_k=3):
     }
 
 
-def get_recommended_profile(document, library, document_type=None, top_k=3, library_path=None):
+def get_recommended_profile(document, library, document_type=None, top_k=3, library_path=None, feedback_path=None):
     """Return recommendation metadata and a resolved learned style profile."""
-    recommendation = recommend_style_profiles(document, library, document_type, top_k)
+    recommendation = recommend_style_profiles(document, library, document_type, top_k, feedback_path)
     selected = recommendation["selected_profile"]
     profile = None
     if selected:
