@@ -5,6 +5,7 @@ from docx import Document
 from docx.shared import Pt, RGBColor
 
 from style_learning import train_style_profile, get_learned_profile, load_style_library
+from smart_engine import format_smart_document
 
 
 class StyleLearningTests(unittest.TestCase):
@@ -36,6 +37,33 @@ class StyleLearningTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(ValueError):
                 train_style_profile([], "empty", Path(tmp) / "styles.json")
+
+    def test_applies_a_trained_profile_to_a_new_document(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sample = root / "sample.docx"
+            source = root / "new_document.docx"
+            output = root / "formatted.docx"
+            sample_doc = Document()
+            title = sample_doc.add_paragraph("عنوان النموذج")
+            title.runs[0].font.size = Pt(20)
+            body = sample_doc.add_paragraph("نص النموذج")
+            body.runs[0].font.size = Pt(13)
+            body.runs[0].font.name = "Arial"
+            sample_doc.save(sample)
+            train_style_profile([sample], "نمط تجريبي", root / "styles.json")
+            source_doc = Document()
+            source_doc.add_paragraph("عنوان المستند الجديد")
+            source_doc.add_paragraph("هذه فقرة للاختبار.")
+            source_doc.save(source)
+            stats = format_smart_document(
+                source, output, style_profile="learned:نمط تجريبي"
+            )
+            self.assertEqual(stats["style_profile"], "نمط تجريبي")
+            self.assertTrue(stats["content_verified"])
+            result = Document(output)
+            self.assertEqual(result.paragraphs[0].runs[0].font.size.pt, 20)
+
 
 
 if __name__ == "__main__":
