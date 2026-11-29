@@ -46,6 +46,7 @@ td { font-size: %.2fpt; }
 """ % (
         accent, body_color, title_color, heading_color,
         profile.get("table_fill", "DCEAF5"), border,
+        profile.get("margin", 2.0),
         profile.get("font_name", "Arial"), profile.get("font_size", 11),
         profile.get("line_spacing", 1.15), profile.get("margin", 2.0),
         profile.get("title_size", 18), title_align,
