@@ -38,7 +38,7 @@ jobs:
 
       - name: Build standalone GUI executable
         run: >
-          pyinstaller --noconfirm --clean --onefile --windowed
+          pyinstaller --noconfirm --clean --onedir --windowed
           --name WordAIFormatter
           --collect-all PySide6
           --hidden-import smart_engine
@@ -54,11 +54,12 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path package | Out-Null
-          Copy-Item dist/WordAIFormatter.exe package/
+          Copy-Item dist/WordAIFormatter package/WordAIFormatter -Recurse
           @"
           Word AI Formatter - Windows
           ===========================
-          Run WordAIFormatter.exe on Windows 10/11 (64-bit).
+          Extract the ZIP, then run WordAIFormatter/WordAIFormatter.exe on Windows 10/11 (64-bit).
+          Keep the WordAIFormatter folder intact beside the executable.
           The application works offline for normal Word formatting.
           The optional Arabic mini model is not bundled. See TINY_COLOR_AI_AR.md
           in the source repository if you want to install the optional model.
