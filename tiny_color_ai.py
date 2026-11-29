@@ -152,7 +152,7 @@ def _points(value):
         return None
     amount = float(match.group(1))
     unit = (match.group(2) or "px").lower()
-    return round(amount * {"px": 0.75, "pt": 1, "rem": 12, "em": 12}[unit], 1)
+    return round(amount * {"px": 0.75, "pt": 1, "rem": 12, "em": 12, "cm": 28.346, "mm": 2.8346, "in": 72}[unit], 1)
 
 
 class _HTMLCollector(HTMLParser):
