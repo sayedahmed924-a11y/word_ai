@@ -794,7 +794,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             for row_index, row in enumerate(table.rows):
                 for cell in row.cells:
                     cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
-                    _borders(cell)
+                    _borders(cell, profile.get("table_border", "C6D2DC"))
                     if row_index == 0:
                         _shade(cell, profile["table_fill"])
                     for paragraph in cell.paragraphs:
