@@ -830,7 +830,8 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     from quality_assessment import evaluate_format_quality
     from feedback_learning import get_profile_feedback_summary
     stats["quality_report"] = evaluate_format_quality(doc, profile, rtl=rtl)
-    stats["profile_feedback"] = get_profile_feedback_summary(profile.get("label", style_profile))
+    feedback_profile_key = style_profile.split(":", 1)[1] if style_profile.startswith("learned:") else style_profile
+    stats["profile_feedback"] = get_profile_feedback_summary(feedback_profile_key)
     stats["quality_report"]["feedback_summary"] = stats["profile_feedback"]
     if stats["quality_report"]["score"] < 75:
         stats["warnings"].append(
