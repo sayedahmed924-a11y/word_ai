@@ -337,15 +337,15 @@ class MainWindow(QMainWindow):
             self.progress.setValue(100)
             self.status.setText(f"تم استيراد HTML إلى Word: {destination}")
             self.report.setPlainText(
-                "نتيجة استيراد HTML إلى Word\\n"
-                "-------------------------\\n"
-                f"الفقرات والعناوين: {result['paragraphs']}\\n"
-                f"القوائم: {result['list_items']}\\n"
-                f"الجداول: {result['tables']}\\n"
-                f"ملف Word الناتج: {destination}\\n\\n"
-                + ("\\n".join(result["warnings"]) if result["warnings"] else "تم الاستيراد دون تحذيرات.")
+                "نتيجة استيراد HTML إلى Word\n"
+                "-------------------------\n"
+                f"الفقرات والعناوين: {result['paragraphs']}\n"
+                f"القوائم: {result['list_items']}\n"
+                f"الجداول: {result['tables']}\n"
+                f"ملف Word الناتج: {destination}\n\n"
+                + ("\n".join(result["warnings"]) if result["warnings"] else "تم الاستيراد دون تحذيرات.")
             )
-            QMessageBox.information(self, "اكتمل الاستيراد", f"تم إنشاء ملف Word:\\n{destination}")
+            QMessageBox.information(self, "اكتمل الاستيراد", f"تم إنشاء ملف Word:\n{destination}")
         except Exception as exc:
             self.progress.setValue(0)
             self.status.setText("تعذر استيراد ملف HTML.")
