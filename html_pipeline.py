@@ -58,6 +58,7 @@ td { font-size: %.2fpt; }
 
 def export_docx_as_styled_html(docx_path, html_path, profile, title="معاينة المستند المنسق", rtl=True):
     """Export DOCX blocks and run-level formatting to safe semantic HTML."""
+    import base64
     from smart_engine import _looks_heading
     doc = Document(str(docx_path))
     parts = [
@@ -69,8 +70,20 @@ def export_docx_as_styled_html(docx_path, html_path, profile, title="معاين�
 
     def run_html(run):
         value = escape(run.text).replace("\n", "<br>")
+        rendered_image = ""
+        try:
+            for blip in run._r.xpath(".//a:blip"):
+                rel_id = blip.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed")
+                image_part = run.part.related_parts.get(rel_id)
+                if image_part and image_part.content_type in (
+                    "image/png", "image/jpeg", "image/gif", "image/bmp", "image/tiff"
+                ):
+                    encoded = base64.b64encode(image_part.blob).decode("ascii")
+                    rendered_image += '<img alt="صورة من مستند Word" src="data:' + image_part.content_type + ';base64,' + encoded + '">'
+        except Exception:
+            pass
         if not value:
-            return ""
+            return rendered_image
         styles = []
         if run.font.name:
             styles.append("font-family:" + run.font.name.replace('"', "") + ",Arial")
@@ -94,7 +107,7 @@ def export_docx_as_styled_html(docx_path, html_path, profile, title="معاين�
             value = "<sub>" + value + "</sub>"
         if styles:
             value = '<span style="' + escape(";".join(styles), quote=True) + '">' + value + "</span>"
-        return value
+        return value + rendered_image
 
     def paragraph_html(paragraph):
         rendered = "".join(run_html(run) for run in paragraph.runs)
@@ -120,7 +133,8 @@ def export_docx_as_styled_html(docx_path, html_path, profile, title="معاين�
             paragraph = Paragraph(block, doc)
             text = paragraph.text or ""
             stripped = text.strip()
-            if not stripped:
+            has_picture = bool(paragraph._p.xpath(".//w:drawing"))
+            if not stripped and not has_picture:
                 close_list()
                 continue
             style_name = (paragraph.style.name or "").lower()
