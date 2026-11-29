@@ -127,6 +127,42 @@ th { background-color: #DCEAF5; font-size: 12pt; }
             applied = get_learned_profile("شبكة عصبية", library)
             self.assertIn("neural_training", applied)
 
+    def test_supervised_semantic_classifier_learns_two_document_types(self):
+        from semantic_learning import predict_classifier
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            library = root / "styles.json"
+            students = []
+            finance = []
+            for index in range(2):
+                student = root / f"student_{index}.html"
+                student.write_text(
+                    "<style>body{font-family:Arial;font-size:12pt}h1{font-size:20pt;color:#145078}</style>"
+                    "<h1>بيانات الطالب</h1><p>اسم الطالب الرقم الجامعي الفرقة القسم نتيجة الطالب</p>",
+                    encoding="utf-8"
+                )
+                finance_file = root / f"finance_{index}.html"
+                finance_file.write_text(
+                    "<style>body{font-family:Tahoma;font-size:11pt}h1{font-size:19pt;color:#176044}</style>"
+                    "<h1>بيان مالي</h1><p>رسوم توريد مبلغ إجمالي مدفوع متبقي جنيه</p>",
+                    encoding="utf-8"
+                )
+                students.append(student)
+                finance.append(finance_file)
+
+            train_style_profile(students, "semantic", library, document_type="مستند شؤون طلاب")
+            profile = train_style_profile(finance, "semantic", library, document_type="مستند مالي")
+            self.assertTrue(profile["semantic_training"]["available"])
+            self.assertEqual(set(profile["semantic_training"]["labels"]), {"مستند شؤون طلاب", "مستند مالي"})
+            prediction = predict_classifier(
+                {"available": True, "model": profile["semantic_model"],
+                 "labels": profile["semantic_training"]["labels"]},
+                "اسم الطالب الرقم الجامعي الفرقة والقسم ونتيجة الطالب"
+            )
+            self.assertEqual(prediction["document_type"], "مستند شؤون طلاب")
+            self.assertIsNotNone(profile["document_profiles"]["مستند شؤون طلاب"])
+            self.assertIsNotNone(profile["document_profiles"]["مستند مالي"])
+
     def test_html_training_reads_local_linked_stylesheet(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
