@@ -432,6 +432,9 @@ def train_style_profile(paths, name, library_path=None, document_type=None, prog
         "training_method": "statistical_style_imitation"
     }
 
+    if progress_callback is not None:
+        progress_callback(len(paths), len(paths), "جارٍ تدريب الشبكات العصبية وحفظ المكتبة", len(samples), len(errors))
+
     # Train a compact deep denoising autoencoder on a bounded, representative subset.
     from neural_style import train_neural_style
     neural_samples = samples
