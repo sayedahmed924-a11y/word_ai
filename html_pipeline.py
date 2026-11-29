@@ -494,10 +494,11 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
                     p = cell.paragraphs[0]
                     p.alignment = WD_ALIGN_PARAGRAPH.RIGHT if rtl else WD_ALIGN_PARAGRAPH.LEFT
                     add_runs(p, source_cell["runs"], source_cell.get("style", {}))
-                    if source_cell["header"] or row_index == 0:
+                    cell_fill = css_color(source_cell.get("style", {}).get("background-color") or source_cell.get("style", {}).get("background"))
+                    if source_cell["header"] or row_index == 0 or cell_fill:
                         tcpr = cell._tc.get_or_add_tcPr()
                         shade = OxmlElement("w:shd")
-                        shade.set(qn("w:fill"), "DCEAF5")
+                        shade.set(qn("w:fill"), "%02X%02X%02X" % cell_fill if cell_fill else "DCEAF5")
                         tcpr.append(shade)
                     if count > 1:
                         try:
