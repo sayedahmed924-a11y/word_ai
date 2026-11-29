@@ -5,6 +5,9 @@ from pathlib import Path
 
 from feedback_learning import (
     CORRECTION_CATEGORIES,
+    apply_learned_style_preferences,
+    build_style_snapshot,
+    get_dimension_learning_summary,
     get_profile_feedback_summary,
     record_format_feedback,
 )
@@ -51,6 +54,62 @@ class FeedbackLearningTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 record_format_feedback("style", True, corrections=["free text"], feedback_path=path)
             self.assertFalse(path.exists())
+
+    def test_approved_style_snapshots_are_learned_per_dimension(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "feedback.json"
+            approved = {
+                "typography": {"font_name": "Tahoma", "font_size": 12, "title_size": 20},
+                "colors": {"accent": [20, 70, 120], "title_color": [20, 70, 120]},
+                "spacing": {"space_after": 8, "line_spacing": 1.2, "margin": 2.2},
+            }
+            for _ in range(2):
+                record_format_feedback(
+                    "blue-office", True, style_snapshot=approved, feedback_path=path
+                )
+            rejected = {
+                "colors": {"accent": [200, 10, 10], "title_color": [200, 10, 10]}
+            }
+            record_format_feedback(
+                "blue-office", False, corrections=["colors"],
+                style_snapshot=rejected, feedback_path=path
+            )
+            candidate = {
+                "font_name": "Arial", "font_size": 11, "title_size": 18,
+                "accent": [0, 0, 0], "title_color": [0, 0, 0],
+                "space_after": 4, "line_spacing": 1.0, "margin": 1.5,
+            }
+            learned, report = apply_learned_style_preferences(candidate, path)
+            self.assertEqual(learned["accent"], [20, 70, 120])
+            self.assertEqual(learned["font_name"], "Arial")
+            self.assertEqual(learned["font_size"], 11)
+            self.assertEqual(learned["space_after"], 4)
+            self.assertEqual(report["dimensions"], ["colors"])
+            self.assertEqual(report["changed_fields"], ["accent", "title_color"])
+
+    def test_snapshot_contains_only_allowlisted_visual_fields(self):
+        profile = {
+            "font_name": "Tahoma", "font_size": 12, "accent": [1, 2, 3],
+            "student_name": "بيانات شخصية", "document_text": "محتوى سري",
+        }
+        snapshot = build_style_snapshot(profile, rtl=True)
+        encoded = json.dumps(snapshot, ensure_ascii=False)
+        self.assertNotIn("بيانات شخصية", encoded)
+        self.assertNotIn("محتوى سري", encoded)
+        self.assertEqual(snapshot["rtl"]["rtl_direction"], "rtl")
+        self.assertEqual(snapshot["typography"]["font_name"], "Tahoma")
+
+    def test_dimension_summary_requires_positive_and_targeted_negative_examples(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "feedback.json"
+            snapshot = {"colors": {"accent": [1, 2, 3]}}
+            for _ in range(2):
+                record_format_feedback("s", True, style_snapshot=snapshot, feedback_path=path)
+            record_format_feedback("s", False, corrections=["colors"],
+                                   style_snapshot=snapshot, feedback_path=path)
+            summary = get_dimension_learning_summary(path)
+            self.assertTrue(summary["colors"]["active"])
+            self.assertFalse(summary["typography"]["active"])
 
     def test_summary_handles_missing_or_corrupt_store(self):
         with tempfile.TemporaryDirectory() as temp:
