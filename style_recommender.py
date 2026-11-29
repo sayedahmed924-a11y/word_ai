@@ -41,7 +41,9 @@ def recommend_style_profiles(document, library, document_type=None, top_k=3, fee
             type_match = bool(document_type and sample_type == document_type)
             # A category mismatch is penalized, not silently discarded: this
             # permits a useful structural match when no same-category example exists.
-            base_score = structural_score + (0.08 if type_match else -0.18 if document_type and sample_type else 0.0)
+            base_score = max(0.0, min(1.0, structural_score + (0.08 if type_match else -0.18 if document_type and sample_type else 0.0)))
+            # Apply feedback after normalizing the structural score; otherwise a
+            # perfect match is clamped to 1.0 before feedback can change ranking.
             score = max(0.0, min(1.0, base_score + adjustment))
             candidate = {
                 "score": score,
