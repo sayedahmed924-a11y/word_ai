@@ -670,7 +670,9 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     if style_profile.startswith("learned:"):
         from style_learning import get_learned_profile
         learned_name = style_profile.split(":", 1)[1]
-        profile = get_learned_profile(learned_name, style_library_path, document_type=kind)
+        profile = get_learned_profile(
+            learned_name, style_library_path, document_type=kind, document=doc
+        )
     else:
         if style_profile not in STYLE_PROFILES:
             raise ValueError("قالب التنسيق المحدد غير معروف.")
@@ -683,6 +685,8 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         "document_type": kind,
         "semantic_prediction": semantic_prediction,
         "style_profile": profile["label"],
+        "matched_example": profile.get("matched_example"),
+        "structure_match_score": profile.get("structure_match_score"),
         "content_verified": False,
         "converted_paragraphs": 0,
         "warnings": [],
