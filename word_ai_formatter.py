@@ -208,8 +208,11 @@ class MainWindow(QMainWindow):
         self.reject_feedback_btn = QPushButton("رفض التنسيق")
         self.reject_feedback_btn.setEnabled(False)
         self.reject_feedback_btn.clicked.connect(lambda: self.record_feedback(False))
+        self.learning_summary_btn = QPushButton("عرض ما تعلمه البرنامج")
+        self.learning_summary_btn.clicked.connect(self.show_learning_summary)
         feedback_row.addWidget(self.accept_feedback_btn)
         feedback_row.addWidget(self.reject_feedback_btn)
+        feedback_row.addWidget(self.learning_summary_btn)
         layout.addLayout(feedback_row)
         self.last_feedback_profile = None
         self.last_feedback_snapshot = {}
@@ -520,6 +523,31 @@ class MainWindow(QMainWindow):
             )
         except Exception as exc:
             QMessageBox.critical(self, "تعذر حفظ الملاحظة", str(exc))
+
+    def show_learning_summary(self):
+        try:
+            from feedback_learning import get_dimension_learning_summary, default_feedback_path
+            labels = {
+                "typography": "الخطوط والأحجام",
+                "colors": "الألوان",
+                "spacing": "المسافات والهوامش",
+                "tables": "الجداول",
+                "rtl": "اتجاه الكتابة",
+                "layout": "تخطيط الصفحة والمحاذاة",
+                "other": "أخرى",
+            }
+            summary = get_dimension_learning_summary()
+            lines = ["ملخص التعلم الشخصي لكل بُعد", "-----------------------------"]
+            for key, item in summary.items():
+                state = "جاهز للتطبيق" if item["active"] else "يجمع أمثلة إضافية"
+                lines.append(
+                    f"{labels.get(key, key)}: {item['approved_examples']} اعتماد، "
+                    f"{item['correction_examples']} تصحيح — {state}"
+                )
+            lines.extend(["", f"ملف التعلم المحلي:", str(default_feedback_path())])
+            QMessageBox.information(self, "ما تعلمه البرنامج", "\n".join(lines))
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذر قراءة سجل التعلم", str(exc))
 
     def analyze_structure(self):
         if not self.source:
