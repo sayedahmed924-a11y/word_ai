@@ -55,12 +55,12 @@ td { font-size: %.2fpt; }
     )
 
 
-def export_docx_as_styled_html(docx_path, html_path, profile, title="معاينة المستند المنسق"):
+def export_docx_as_styled_html(docx_path, html_path, profile, title="معاينة المستند المنسق", rtl=True):
     """Export document paragraphs/tables in order; text is escaped, never executed."""
     from smart_engine import _looks_heading
     doc = Document(str(docx_path))
     parts = [
-        "<!doctype html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\">",
+        "<!doctype html><html lang=\"" + ("ar" if rtl else "en") + "\" dir=\"" + ("rtl" if rtl else "ltr") + "\"><head><meta charset=\"utf-8\">",
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
         "<title>" + escape(title) + "</title><style>", build_design_css(profile),
         "</style></head><body>"
@@ -86,13 +86,26 @@ def export_docx_as_styled_html(docx_path, html_path, profile, title="معاين�
             if list_open:
                 parts.append("</ul>")
                 list_open = False
+            inline = []
+            for run in p.runs:
+                value = escape(run.text).replace("\n", "<br>")
+                if not value:
+                    continue
+                if run.bold:
+                    value = "<strong>" + value + "</strong>"
+                if run.italic:
+                    value = "<em>" + value + "</em>"
+                if run.underline:
+                    value = "<u>" + value + "</u>"
+                inline.append(value)
+            rendered = "".join(inline) or escape(text).replace("\n", "<br>")
             if first:
-                parts.append("<h1>" + escape(stripped) + "</h1>")
+                parts.append("<h1>" + rendered + "</h1>")
                 first = False
             elif _looks_heading(stripped):
-                parts.append("<h2>" + escape(stripped) + "</h2>")
+                parts.append("<h2>" + rendered + "</h2>")
             else:
-                parts.append("<p>" + escape(text).replace("\n", "<br>") + "</p>")
+                parts.append("<p>" + rendered + "</p>")
         elif block.tag.endswith("}tbl"):
             if list_open:
                 parts.append("</ul>")
