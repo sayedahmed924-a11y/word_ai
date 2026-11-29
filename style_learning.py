@@ -1,8 +1,13 @@
-"""Offline example-based learning of reusable DOCX formatting styles."""
+"""Offline example-based style learning from DOCX and HTML/CSS examples."""
 from __future__ import annotations
-import json, statistics
+
+import json
+import re
+import statistics
 from collections import Counter
+from html.parser import HTMLParser
 from pathlib import Path
+
 from docx import Document
 
 
@@ -30,7 +35,7 @@ def _rgb(run):
         return None
 
 
-def extract_style_sample(path):
+def _docx_sample(path):
     path = Path(path)
     doc = Document(str(path))
     from smart_engine import _document_type, _clean
@@ -76,19 +81,208 @@ def extract_style_sample(path):
     margins = [v.cm for v in (section.top_margin, section.bottom_margin, section.left_margin, section.right_margin) if v]
     body = sizes["body"] or [11]
     return {
-        "source": path.name, "document_type": _document_type(doc),
-        "font_size": _median(body, 11),
-        "title_size": _median(sizes["title"], max(body)+6),
+        "source": path.name, "source_type": "DOCX", "document_type": _document_type(doc),
+        "font_size": _median(body, 11), "title_size": _median(sizes["title"], max(body)+6),
         "heading_size": _median(sizes["heading"], max(body)+2),
-        "font_name": _mode(fonts, "Arial"),
-        "accent": list(_mode(colors, (31,78,121))),
-        "table_fill": _mode(fills, "DCEAF5"),
-        "space_after": _median(after, 6),
-        "line_spacing": _median(spacing, 1.15),
-        "margin": _median(margins, 2.0),
+        "font_name": _mode(fonts, "Arial"), "accent": list(_mode(colors, (31,78,121))),
+        "table_fill": _mode(fills, "DCEAF5"), "space_after": _median(after, 6),
+        "line_spacing": _median(spacing, 1.15), "margin": _median(margins, 2.0),
         "table_font_size": _median(table_sizes, 10),
         "paragraph_count": len(paragraphs), "table_count": len(doc.tables)
     }
+
+
+def _css_size(value):
+    if not value:
+        return None
+    match = re.search(r"(-?\d+(?:\.\d+)?)\s*(px|pt|rem|em|cm|mm|in)?", str(value), re.I)
+    if not match:
+        return None
+    number, unit = float(match.group(1)), (match.group(2) or "px").lower()
+    factor = {"px": 0.75, "pt": 1.0, "rem": 12.0, "em": 12.0,
+              "cm": 28.3465, "mm": 2.83465, "in": 72.0}[unit]
+    return round(number * factor, 2)
+
+
+def _color(value):
+    if not value:
+        return None
+    value = value.strip().lower()
+    short = re.fullmatch(r"#([0-9a-f]{3})", value)
+    if short:
+        value = "#" + "".join(ch*2 for ch in short.group(1))
+    full = re.fullmatch(r"#([0-9a-f]{6})", value)
+    if full:
+        raw = full.group(1)
+        return tuple(int(raw[i:i+2], 16) for i in (0,2,4))
+    rgb = re.fullmatch(r"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)", value)
+    if rgb:
+        return tuple(int(rgb.group(i)) for i in (1,2,3))
+    named = {"navy": (0,0,128), "blue": (0,0,255), "black": (0,0,0),
+             "white": (255,255,255), "red": (255,0,0), "green": (0,128,0),
+             "gray": (128,128,128), "grey": (128,128,128)}
+    return named.get(value)
+
+
+def _declarations(style):
+    result = {}
+    for item in (style or "").split(";"):
+        if ":" in item:
+            key, value = item.split(":", 1)
+            result[key.strip().lower()] = value.strip()
+    return result
+
+
+class _HTMLStyleParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.inline = []
+        self.rules = []
+        self.text_count = 0
+        self.table_count = 0
+        self.title_count = 0
+        self.in_style = False
+        self.style_buffer = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "style":
+            self.in_style = True
+        if tag == "table":
+            self.table_count += 1
+        if tag in ("h1", "title"):
+            self.title_count += 1
+        if attrs.get("style"):
+            self.inline.append((tag, attrs.get("class", ""), _declarations(attrs["style"])))
+
+    def handle_endtag(self, tag):
+        if tag == "style":
+            self.in_style = False
+            css = "".join(self.style_buffer)
+            self.rules.extend(_parse_css_rules(css))
+            self.style_buffer = []
+
+    def handle_data(self, data):
+        if self.in_style:
+            self.style_buffer.append(data)
+        elif data.strip():
+            self.text_count += len(data.strip())
+
+
+def _parse_css_rules(css):
+    rules = []
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        declarations = _declarations(body)
+        for selector in selectors.split(","):
+            selector = selector.strip().lower()
+            if selector and not selector.startswith("@"):
+                rules.append((selector, declarations))
+    return rules
+
+
+def _html_sample(path):
+    path = Path(path)
+    raw = path.read_text(encoding="utf-8-sig", errors="replace")
+    parser = _HTMLStyleParser()
+    parser.feed(raw)
+    css_parts = []
+    for href in re.findall(r"""<link\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>""", raw, re.I):
+        if re.match(r"^[a-z]+://", href, re.I) or href.startswith("//"):
+            continue
+        css_path = (path.parent / href.split("?", 1)[0].split("#", 1)[0]).resolve()
+        try:
+            if css_path.is_file() and path.parent.resolve() in css_path.parents:
+                css_parts.append(css_path.read_text(encoding="utf-8-sig", errors="replace"))
+        except OSError:
+            pass
+    rules = parser.rules + [rule for css in css_parts for rule in _parse_css_rules(css)]
+    declarations = [d for _, _, d in parser.inline]
+    declarations.extend(d for _, d in rules)
+    if not declarations:
+        raise ValueError("لم يتم العثور على تنسيقات CSS داخلية أو مضمنة أو في ملف CSS محلي مرتبط.")
+    sizes, heading_sizes, title_sizes, table_sizes = [], [], [], []
+    fonts, accent_colors, table_fills = [], [], []
+    margins, after, line_heights = [], [], []
+    for tag, classes, inline in parser.inline:
+        role = "title" if tag in ("h1", "title") else "heading" if tag in ("h2","h3","h4") else "body"
+        size = _css_size(inline.get("font-size"))
+        if size:
+            (title_sizes if role == "title" else heading_sizes if role == "heading" else sizes).append(size)
+        if inline.get("font-family"):
+            fonts.append(inline["font-family"].split(",")[0].strip(" '\""))
+        color = _color(inline.get("color"))
+        if color and role in ("title", "heading"):
+            accent_colors.append(color)
+        bg = _color(inline.get("background-color") or inline.get("background"))
+        if tag in ("table","th","td","thead","tr") and bg:
+            table_fills.append("%02X%02X%02X" % bg)
+        if inline.get("margin-bottom"):
+            val = _css_size(inline["margin-bottom"])
+            if val is not None:
+                after.append(val)
+        if inline.get("line-height"):
+            val = _css_size(inline["line-height"])
+            if val:
+                line_heights.append(max(0.8, min(2.5, val / max(size or 12, 1))))
+    for selector, d in rules:
+        size = _css_size(d.get("font-size"))
+        if size:
+            if re.search(r"(^|[\s>])h1\b|\.title\b|#title\b", selector):
+                title_sizes.append(size)
+            elif re.search(r"(^|[\s>])h[2-6]\b|\.heading\b", selector):
+                heading_sizes.append(size)
+            elif selector in ("body", "p", ".content", ".document"):
+                sizes.append(size)
+            if "table" in selector or "td" in selector or "th" in selector:
+                table_sizes.append(size)
+        if d.get("font-family"):
+            fonts.append(d["font-family"].split(",")[0].strip(" '\""))
+        color = _color(d.get("color"))
+        if color and re.search(r"h[1-6]|\.title|\.heading", selector):
+            accent_colors.append(color)
+        bg = _color(d.get("background-color") or d.get("background"))
+        if bg and re.search(r"table|thead|th|\.table-header", selector):
+            table_fills.append("%02X%02X%02X" % bg)
+        for key in ("margin-bottom", "padding-bottom"):
+            val = _css_size(d.get(key))
+            if val is not None and re.search(r"p\b|\.paragraph|body", selector):
+                after.append(val)
+        if d.get("line-height"):
+            val = _css_size(d["line-height"])
+            if val:
+                line_heights.append(max(0.8, min(2.5, val / max(_css_size(d.get("font-size")) or 12, 1))))
+        for key in ("margin", "padding"):
+            match = re.search(r"(-?\d+(?:\.\d+)?)\s*(cm|mm|in|px|pt)", d.get(key, ""), re.I)
+            if match:
+                cm = float(match.group(1)) * {"cm":1,"mm":.1,"in":2.54,"px":.02646,"pt":.03528}[match.group(2).lower()]
+                margins.append(cm)
+    body_sizes = sizes or [12]
+    return {
+        "source": path.name, "source_type": "HTML", "document_type": "HTML",
+        "font_size": _median(body_sizes, 12),
+        "title_size": _median(title_sizes, max(body_sizes)+6),
+        "heading_size": _median(heading_sizes, max(body_sizes)+2),
+        "font_name": _mode(fonts, "Arial"),
+        "accent": list(_mode(accent_colors, (31,78,121))),
+        "table_fill": _mode(table_fills, "DCEAF5"),
+        "space_after": _median(after, 6),
+        "line_spacing": _median(line_heights, 1.15),
+        "margin": _median(margins, 2.0),
+        "table_font_size": _median(table_sizes, 10),
+        "paragraph_count": parser.text_count,
+        "table_count": parser.table_count
+    }
+
+
+def extract_style_sample(path):
+    path = Path(path)
+    suffix = path.suffix.lower()
+    if suffix == ".docx":
+        return _docx_sample(path)
+    if suffix in (".html", ".htm"):
+        return _html_sample(path)
+    raise ValueError("الصيغ المدعومة للتدريب: DOCX وHTML وHTM")
 
 
 def load_style_library(library_path=None):
@@ -105,15 +299,13 @@ def load_style_library(library_path=None):
 def train_style_profile(paths, name, library_path=None):
     paths = [Path(p) for p in paths]
     if not paths:
-        raise ValueError("اختر نموذج Word واحدًا على الأقل.")
+        raise ValueError("اختر نموذج Word أو HTML واحدًا على الأقل.")
     name = str(name).strip()
     if not name:
         raise ValueError("اكتب اسمًا للأسلوب التدريبي.")
     samples, errors = [], []
     for path in paths:
         try:
-            if path.suffix.lower() != ".docx":
-                raise ValueError("الملف ليس DOCX")
             samples.append(extract_style_sample(path))
         except Exception as exc:
             errors.append(f"{path.name}: {exc}")
@@ -132,6 +324,7 @@ def train_style_profile(paths, name, library_path=None):
         "font_name": _mode([s["font_name"] for s in samples], "Arial"),
         "table_font_size": _median([s["table_font_size"] for s in samples], 10),
         "sample_count": len(samples),
+        "source_types": dict(Counter(s["source_type"] for s in samples)),
         "document_types": dict(Counter(s["document_type"] for s in samples)),
         "sources": [s["source"] for s in samples],
         "samples": samples,
