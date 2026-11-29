@@ -296,6 +296,7 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
                 return
             if tag in ("td", "th") and self.row is not None:
                 self.cell = {"runs": [], "header": tag == "th",
+                             "style": merge_style(tag, list(attrs.items())),
                              "colspan": max(1, min(12, int(attrs.get("colspan", "1") or 1)))}
                 return
             if tag == "br":
@@ -492,7 +493,7 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
                     cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
                     p = cell.paragraphs[0]
                     p.alignment = WD_ALIGN_PARAGRAPH.RIGHT if rtl else WD_ALIGN_PARAGRAPH.LEFT
-                    add_runs(p, source_cell["runs"])
+                    add_runs(p, source_cell["runs"], source_cell.get("style", {}))
                     if source_cell["header"] or row_index == 0:
                         tcpr = cell._tc.get_or_add_tcPr()
                         shade = OxmlElement("w:shd")
