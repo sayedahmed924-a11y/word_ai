@@ -256,7 +256,7 @@ class MainWindow(QMainWindow):
             return
         try:
             from style_learning import train_style_profile
-            self.status.setText(f"جارٍ تحليل {len(paths)} نموذج واستخراج خصائص التصميم...")
+            self.status.setText(f"جارٍ تحليل {len(paths)} نموذج وتدريب محرك التصميم العصبي...")
             QApplication.processEvents()
             profile = train_style_profile(paths, name.strip())
             self.refresh_learned_profiles()
@@ -275,8 +275,13 @@ class MainWindow(QMainWindow):
                 f"حجم العناوين الفرعية: {profile['heading_size']}\n"
                 f"الهوامش: {profile['margin']} سم\n"
                 f"اللون الرئيسي: {profile['accent']}\n"
-                f"توزيع أنواع النماذج: {profile['document_types']}\n\n"
-                "تم حفظ الأسلوب محليًا. أضف ملفات أخرى إلى الاسم نفسه لاستكمال التعلم التراكمي."
+                f"توزيع أنواع النماذج: {profile['document_types']}\n"
+                f"حالة الشبكة العصبية: {'تم التدريب' if profile.get('neural_training', {}).get('available') else 'تحتاج 4 نماذج صالحة على الأقل'}\n"
+                f"خوارزمية التعلم: {profile.get('neural_training', {}).get('algorithm', 'لم تبدأ')}\n"
+                f"عدد عينات الشبكة: {profile.get('neural_training', {}).get('sample_count', 0)}\n"
+                f"عدد دورات التدريب: {profile.get('neural_training', {}).get('epochs', 0)}\n"
+                f"خطأ إعادة البناء: {profile.get('neural_training', {}).get('loss', 'غير متاح')}\n\n"
+                "تم حفظ أوزان الشبكة محليًا. أضف ملفات أخرى إلى الاسم نفسه لاستكمال التدريب."
             )
             self.status.setText("تم حفظ أسلوب التنسيق المتعلم بنجاح.")
             QMessageBox.information(
