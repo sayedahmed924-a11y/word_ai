@@ -6,6 +6,7 @@ from pathlib import Path
 from docx import Document
 
 from style_recommender import recommend_style_profiles, get_recommended_profile
+from feedback_learning import record_format_feedback
 
 
 def make_doc(path, paragraph_count=4, table_rows=2, table_cols=3):
@@ -68,6 +69,37 @@ class StyleRecommenderTests(unittest.TestCase):
             self.assertGreaterEqual(result["confidence"], 0.55)
             self.assertEqual(result["ranked"][0]["matched_example"], "report-example.html")
             self.assertFalse(result["needs_review"])
+
+    def test_feedback_changes_ranking_only_after_repeated_decisions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "doc.docx"
+            make_doc(path)
+            doc = Document(path)
+            from style_learning import _document_structure
+            structure = _document_structure(doc)
+            library = {
+                "style-a": {"samples": [{
+                    "source": "a.html", "document_type": "تقرير إداري",
+                    "structure": structure,
+                }]},
+                "style-b": {"samples": [{
+                    "source": "b.html", "document_type": "تقرير إداري",
+                    "structure": structure,
+                }]},
+            }
+            feedback_path = Path(temp) / "feedback.json"
+            for _ in range(4):
+                record_format_feedback("style-a", False, feedback_path=feedback_path)
+                record_format_feedback("style-b", True, feedback_path=feedback_path)
+            result = recommend_style_profiles(
+                doc, library, "تقرير إداري", feedback_path=feedback_path
+            )
+            self.assertEqual(result["ranked"][0]["profile_name"], "style-b")
+            self.assertGreater(result["ranked"][0]["feedback_adjustment"], 0)
+            self.assertLess(
+                next(x for x in result["ranked"] if x["profile_name"] == "style-a")["feedback_adjustment"],
+                0,
+            )
 
     def test_profile_resolver_returns_learned_visual_style(self):
         with tempfile.TemporaryDirectory() as temp:
