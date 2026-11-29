@@ -642,24 +642,33 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     before = _content_signature(doc)
     kind = _document_type(doc)
     semantic_prediction = None
+    semantic_model_payload = None
     if style_profile.startswith("learned:"):
         from style_learning import load_style_library
         from semantic_learning import predict_classifier
         learned_name = style_profile.split(":", 1)[1]
         library = load_style_library(style_library_path)
         learned_item = library.get(learned_name, {})
+        semantic_model_payload = {"available": learned_item.get("semantic_training", {}).get("available", False), "model": learned_item.get("semantic_model"), "labels": learned_item.get("semantic_training", {}).get("labels", [])}
         text_for_classification = "\n".join(
             [p.text for p in doc.paragraphs] +
             [cell.text for table in doc.tables for row in table.rows for cell in row.cells]
         )[:12000]
-        semantic_prediction = predict_classifier(
-            {"available": learned_item.get("semantic_training", {}).get("available", False),
-             "model": learned_item.get("semantic_model"),
-             "labels": learned_item.get("semantic_training", {}).get("labels", [])},
-            text_for_classification
-        )
+        semantic_prediction = predict_classifier(semantic_model_payload, text_for_classification)
         if semantic_prediction and semantic_prediction["confidence"] >= 0.40:
             kind = semantic_prediction["document_type"]
+    # Analyze source blocks before styling; this layer never changes document text.
+    from document_intelligence import analyze_docx, build_format_plan, _iter_docx_blocks
+    semantic_analysis = analyze_docx(source, semantic_model=semantic_model_payload)
+    if semantic_analysis.get("classification", {}).get("confidence", 0) >= 0.45:
+        kind = semantic_analysis["document_type"]
+    semantic_roles = {}
+    semantic_blocks = iter(semantic_analysis.get("blocks", []))
+    for block_kind, block_item in _iter_docx_blocks(doc):
+        semantic_block = next(semantic_blocks, None)
+        if block_kind == "paragraph" and semantic_block:
+            semantic_roles[id(block_item._p)] = semantic_block.get("role")
+    semantic_plan = build_format_plan(semantic_analysis)
     if style_profile == "auto":
         style_profile = {
             "محضر اجتماع": "minutes",
@@ -684,6 +693,14 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         "list_items": 0,
         "document_type": kind,
         "semantic_prediction": semantic_prediction,
+        "semantic_analysis": {
+            "classification": semantic_analysis.get("classification", {}),
+            "role_counts": semantic_analysis.get("role_counts", {}),
+            "structure": semantic_analysis.get("structure", {}),
+            "signals": semantic_analysis.get("signals", {}),
+            "content_sha256": semantic_analysis.get("content_sha256"),
+        },
+        "semantic_plan": semantic_plan,
         "style_profile": profile["label"],
         "matched_example": profile.get("matched_example"),
         "structure_match_score": profile.get("structure_match_score"),
@@ -718,9 +735,23 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         if not text:
             continue
         nonempty_index += 1
-        is_title = nonempty_index == 1 and len(text) <= 100
-        is_heading = _looks_heading(text)
-        is_list = bool(re.match(r"^\s*([•●▪◦\-–]|\d+[.)]|[٠-٩]+[.)])\s+", text))
+        semantic_role = semantic_roles.get(id(paragraph._p))
+        is_title = semantic_role == "title" or (semantic_role is None and nonempty_index == 1 and len(text) <= 100)
+        is_heading = semantic_role == "heading" or (semantic_role is None and _looks_heading(text))
+        is_list = semantic_role == "list_item" or bool(re.match(r"^\\s*([•●▪◦\\-–]|\\d+[.)]|[٠-٩]+[.)])\\s+", text))
+        if semantic_role == "signature":
+            paragraph.paragraph_format.keep_together = True
+        elif semantic_role == "warning":
+            paragraph.paragraph_format.keep_together = True
+            paragraph.paragraph_format.space_before = Pt(5)
+            paragraph.paragraph_format.space_after = Pt(7)
+            for run in paragraph.runs:
+                _font(run, profile["font_size"], True, tuple(profile.get("accent", (31, 78, 121))), profile.get("font_name", "Arial"))
+        elif semantic_role == "recommendation":
+            paragraph.paragraph_format.keep_together = True
+            paragraph.paragraph_format.left_indent = Cm(0.25)
+            for run in paragraph.runs:
+                _font(run, profile["font_size"], True, tuple(profile.get("heading_color", profile["accent"])), profile.get("font_name", "Arial"))
         if is_title:
             paragraph.paragraph_format.space_before = Pt(5)
             paragraph.paragraph_format.space_after = Pt(14)
