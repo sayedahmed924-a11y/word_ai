@@ -169,7 +169,7 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
         for item in (value or "").split(";"):
             if ":" in item:
                 key, val = item.split(":", 1)
-                result[key.strip().lower()] = val.strip().lower()
+                result[key.strip().lower()] = val.strip()
         return result
 
     rules = []
@@ -448,9 +448,9 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
                 highlight = OxmlElement("w:shd")
                 highlight.set(qn("w:fill"), "%02X%02X%02X" % background)
                 rpr.append(highlight)
-            if style.get("vertical-align") in ("super", "superscript"):
+            if style.get("vertical-align", "").lower() in ("super", "superscript"):
                 run.font.superscript = True
-            if style.get("vertical-align") in ("sub", "subscript"):
+            if style.get("vertical-align", "").lower() in ("sub", "subscript"):
                 run.font.subscript = True
 
     for block in parser.blocks:
