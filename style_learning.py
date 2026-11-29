@@ -194,7 +194,7 @@ def _declarations(style):
     for item in (style or "").split(";"):
         if ":" in item:
             key, value = item.split(":", 1)
-            result[key.strip().lower()] = value.strip()
+            result[key.strip().lower()] = re.sub(r"\s*!important\s*$", "", value.strip(), flags=re.I)
     return result
 
 
@@ -236,7 +236,8 @@ class _HTMLStyleParser(HTMLParser):
             self.table_rows += 1
             self.current_row_cells = 0
         if tag in ("td", "th"):
-            self.table_cell_count += 1            if self.table_count:
+            self.table_cell_count += 1
+            if self.table_count:
                 self.current_row_cells += 1
         if tag == "p":
             self.paragraph_count += 1
@@ -254,8 +255,11 @@ class _HTMLStyleParser(HTMLParser):
         if tag in ("li",):
             self.list_count += 1
             self.block_sequence.append("L")
-        if attrs.get("style"):
-            self.inline.append((tag, attrs.get("class", ""), _declarations(attrs["style"])))
+        if tag not in ("style", "script", "meta", "link"):
+            self.inline.append((
+                tag, attrs.get("class", ""), attrs.get("id", ""),
+                _declarations(attrs.get("style", "")),
+            ))
 
     def handle_endtag(self, tag):
         if tag == "tr" and self.table_count:
@@ -277,23 +281,97 @@ class _HTMLStyleParser(HTMLParser):
             self.text_parts.append(data.strip())
 
 
+def _split_css_selectors(value):
+    parts, current, depth = [], [], 0
+    for char in value:
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth = max(0, depth - 1)
+        if char == "," and depth == 0:
+            item = "".join(current).strip()
+            if item:
+                parts.append(item)
+            current = []
+        else:
+            current.append(char)
+    item = "".join(current).strip()
+    if item:
+        parts.append(item)
+    return parts
+
+
 def _parse_css_rules(css):
+    """Parse ordinary CSS rules and nested media/supports blocks."""
     rules = []
-    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
-    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
-        declarations = _declarations(body)
-        for selector in selectors.split(","):
-            selector = selector.strip().lower()
-            if selector and not selector.startswith("@"):
-                rules.append((selector, declarations))
+    css = re.sub(r"/\*.*?\*/", "", css or "", flags=re.S)
+    i, start = 0, 0
+    while i < len(css):
+        if css[i] != "{":
+            i += 1
+            continue
+        selector_text = css[start:i].strip()
+        depth, j = 1, i + 1
+        while j < len(css) and depth:
+            if css[j] == "{":
+                depth += 1
+            elif css[j] == "}":
+                depth -= 1
+            j += 1
+        if depth:
+            break
+        body = css[i + 1:j - 1]
+        if selector_text.lower().startswith(("@media", "@supports", "@layer")):
+            rules.extend(_parse_css_rules(body))
+        elif not selector_text.startswith("@"):
+            declarations = _declarations(body)
+            for selector in _split_css_selectors(selector_text):
+                rules.append((selector.strip().lower(), declarations))
+        i, start = j, j
     return rules
+
+
+def _selector_matches(selector, tag, classes, element_id):
+    """Match a conservative subset of CSS selectors to an HTML element."""
+    selector = re.sub(r"\s*([>+~])\s*", " ", selector.strip())
+    compound = selector.split()[-1] if selector else ""
+    compound = re.sub(r":{1,2}[\w-]+(?:\([^)]*\))?", "", compound)
+    compound = re.sub(r"\[[^]]*\]", "", compound)
+    if not compound or compound == "*":
+        return True
+    tag_match = re.match(r"^[a-zA-Z][\w-]*", compound)
+    if tag_match and tag_match.group(0).lower() != tag.lower():
+        return False
+    if any(ident != element_id for ident in re.findall(r"#([\w-]+)", compound)):
+        return False
+    if any(cls not in classes for cls in re.findall(r"\.([\w-]+)", compound)):
+        return False
+    return True
+
+
+def _effective_element_styles(elements, rules):
+    """Apply matching stylesheet rules and then inline style overrides."""
+    resolved = []
+    for tag, class_text, element_id, inline in elements:
+        classes = set((class_text or "").split())
+        merged = {}
+        for selector, declarations in rules:
+            if _selector_matches(selector, tag, classes, element_id):
+                merged.update(declarations)
+        merged.update(inline or {})
+        if merged:
+            resolved.append((tag, class_text, merged))
+    return resolved
 
 
 def _html_sample(path):
     path = Path(path)
     raw = path.read_text(encoding="utf-8-sig", errors="replace")
+    if len(raw) > 20 * 1024 * 1024:
+        raise ValueError("حجم ملف HTML يتجاوز الحد الآمن البالغ 20 ميجابايت.")
     parser = _HTMLStyleParser()
     parser.feed(raw)
+    parser.close()
     css_parts = []
     for href in re.findall(r"""<link\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>""", raw, re.I):
         if re.match(r"^[a-z]+://", href, re.I) or href.startswith("//"):
@@ -305,8 +383,8 @@ def _html_sample(path):
         except OSError:
             pass
     rules = parser.rules + [rule for css in css_parts for rule in _parse_css_rules(css)]
-    declarations = [d for _, _, d in parser.inline]
-    declarations.extend(d for _, d in rules)
+    resolved_elements = _effective_element_styles(parser.inline, rules)
+    declarations = [d for _, _, d in resolved_elements]
     if not declarations:
         raise ValueError("لم يتم العثور على تنسيقات CSS داخلية أو مضمنة أو في ملف CSS محلي مرتبط.")
     sizes, heading_sizes, title_sizes, table_sizes = [], [], [], []
@@ -314,7 +392,7 @@ def _html_sample(path):
     margins, after, line_heights = [], [], []
     body_colors, title_colors, heading_colors, borders = [], [], [], []
     alignments, title_alignments, heading_alignments = [], [], []
-    for tag, classes, inline in parser.inline:
+    for tag, classes, inline in resolved_elements:
         role = "title" if tag in ("h1", "title") else "heading" if tag in ("h2","h3","h4") else "body"
         size = _css_size(inline.get("font-size"))
         if size:
@@ -399,6 +477,7 @@ def _html_sample(path):
     body_sizes = sizes or [12]
     return {
         "source": path.name, "source_type": "HTML", "document_type": "HTML",
+        "css_rules_applied": len(rules), "styled_elements_detected": len(resolved_elements),
         "training_text": "\\n".join(parser.text_parts)[:12000],
         "font_size": _median(body_sizes, 12),
         "title_size": _median(title_sizes, max(body_sizes)+6),
