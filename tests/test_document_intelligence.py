@@ -4,7 +4,7 @@ from pathlib import Path
 
 from docx import Document
 
-from document_intelligence import (
+from smart_engine import format_smart_document\n\nfrom document_intelligence import (
     analyze_docx, analyze_html_template, build_format_plan,
     classify_document, compare_docx_text, extract_signals,
 )
@@ -40,6 +40,26 @@ class DocumentIntelligenceTests(unittest.TestCase):
             self.assertEqual(result["blocks"][2]["role"], "data_table")
             self.assertFalse(result["safety"]["content_rewritten"])
             self.assertTrue(build_format_plan(result)["constraints"]["never_rewrite_text"])
+
+    def test_semantic_analysis_is_connected_to_real_formatter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "input.docx"
+            output = Path(tmp) / "formatted.docx"
+            doc = Document()
+            doc.add_paragraph("بيان حالة طالب", style="Title")
+            doc.add_paragraph("اسم الطالب: أحمد محمد")
+            doc.add_paragraph("الرقم الجامعي: 001234")
+            doc.add_paragraph("تنبيه: يجب مراجعة البيانات")
+            doc.add_paragraph("التوصيات")
+            doc.add_paragraph("يرجى اعتماد النتيجة")
+            doc.save(source)
+            stats = format_smart_document(source, output, style_profile="auto")
+            self.assertTrue(output.exists())
+            self.assertTrue(stats["content_verified"])
+            self.assertIn("semantic_analysis", stats)
+            self.assertIn("semantic_plan", stats)
+            self.assertGreater(stats["semantic_analysis"]["structure"]["paragraph_count"], 0)
+            self.assertFalse(stats["semantic_plan"]["constraints"]["never_rewrite_text"] is False)
 
     def test_compares_docx_text(self):
         with tempfile.TemporaryDirectory() as tmp:
