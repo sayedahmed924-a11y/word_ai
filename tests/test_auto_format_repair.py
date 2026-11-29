@@ -31,6 +31,11 @@ class SafeAutoRepairTests(unittest.TestCase):
 
     def test_does_not_style_ambiguous_table_header(self):
         doc = Document()
+        for section in doc.sections:
+            section.top_margin = Cm(2.0)
+            section.bottom_margin = Cm(2.0)
+            section.left_margin = Cm(2.0)
+            section.right_margin = Cm(2.0)
         table = doc.add_table(rows=2, cols=2)
         table.cell(0, 0).text = "اسم"
         table.cell(0, 1).text = ""

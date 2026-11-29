@@ -687,6 +687,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         "style_profile": profile["label"],
         "matched_example": profile.get("matched_example"),
         "structure_match_score": profile.get("structure_match_score"),
+        "format_ai": profile.get("format_ai", {"available": False, "applied": False}),
         "content_verified": False,
         "converted_paragraphs": 0,
         "warnings": [],
