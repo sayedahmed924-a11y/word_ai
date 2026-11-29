@@ -86,8 +86,18 @@ def _docx_sample(path):
     section = doc.sections[0]
     margins = [v.cm for v in (section.top_margin, section.bottom_margin, section.left_margin, section.right_margin) if v]
     body = sizes["body"] or [11]
+    structure = {
+        "paragraph_count": len(paragraphs),
+        "table_count": len(doc.tables),
+        "list_count": sum(1 for p in paragraphs if p.style and "list" in (p.style.name or "").lower()),
+        "heading_count": sum(1 for p in paragraphs if "heading" in (p.style.name or "").lower()),
+        "average_paragraph_length": round(sum(len(p.text) for p in paragraphs) / max(1, len(paragraphs)), 2),
+        "text_length": sum(len(p.text) for p in paragraphs) + sum(len(cell.text) for table in doc.tables for row in table.rows for cell in row.cells),
+        "table_cell_count": sum(len(row.cells) for table in doc.tables for row in table.rows),
+    }
     return {
         "source": path.name, "source_type": "DOCX", "document_type": _document_type(doc),
+        "structure": structure,
         "training_text": "\\n".join([p.text for p in doc.paragraphs] + [cell.text for table in doc.tables for row in table.rows for cell in row.cells])[:12000],
         "font_size": _median(body, 11), "title_size": _median(sizes["title"], max(body)+6),
         "heading_size": _median(sizes["heading"], max(body)+2),
@@ -159,6 +169,11 @@ class _HTMLStyleParser(HTMLParser):
         self.text_parts = []
         self.table_count = 0
         self.title_count = 0
+        self.paragraph_count = 0
+        self.heading_count = 0
+        self.list_count = 0
+        self.table_cell_count = 0
+        self.text_length = 0
         self.in_style = False
         self.style_buffer = []
 
@@ -168,8 +183,16 @@ class _HTMLStyleParser(HTMLParser):
             self.in_style = True
         if tag == "table":
             self.table_count += 1
+        if tag in ("td", "th"):
+            self.table_cell_count += 1
+        if tag == "p":
+            self.paragraph_count += 1
+        if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            self.heading_count += 1
         if tag in ("h1", "title"):
             self.title_count += 1
+        if tag in ("li",):
+            self.list_count += 1
         if attrs.get("style"):
             self.inline.append((tag, attrs.get("class", ""), _declarations(attrs["style"])))
 
@@ -185,6 +208,7 @@ class _HTMLStyleParser(HTMLParser):
             self.style_buffer.append(data)
         elif data.strip():
             self.text_count += len(data.strip())
+            self.text_length += len(data.strip())
             self.text_parts.append(data.strip())
 
 
@@ -328,8 +352,17 @@ def _html_sample(path):
         "title_align": _mode(title_alignments, "center"),
         "heading_align": _mode(heading_alignments, "right"),
         "paragraph_align": _mode(alignments, "right"),
-        "paragraph_count": parser.text_count,
-        "table_count": parser.table_count
+        "paragraph_count": parser.paragraph_count,
+        "table_count": parser.table_count,
+        "structure": {
+            "paragraph_count": parser.paragraph_count,
+            "table_count": parser.table_count,
+            "list_count": parser.list_count,
+            "heading_count": parser.heading_count,
+            "average_paragraph_length": round(parser.text_length / max(1, parser.paragraph_count), 2),
+            "text_length": parser.text_length,
+            "table_cell_count": parser.table_cell_count,
+        }
     }
 
 
@@ -496,13 +529,72 @@ def train_style_profile(paths, name, library_path=None, document_type=None, prog
     return profile
 
 
-def get_learned_profile(name, library_path=None, document_type=None):
+def _document_structure(document):
+    paragraphs = [p for p in document.paragraphs if (p.text or "").strip()]
+    tables = list(document.tables)
+    table_cells = sum(len(row.cells) for table in tables for row in table.rows)
+    list_count = sum(1 for p in paragraphs if p.style and "list" in (p.style.name or "").lower())
+    heading_count = sum(1 for p in paragraphs if p.style and "heading" in (p.style.name or "").lower())
+    text_length = sum(len(p.text) for p in paragraphs) + sum(
+        len(cell.text) for table in tables for row in table.rows for cell in row.cells
+    )
+    return {
+        "paragraph_count": len(paragraphs), "table_count": len(tables),
+        "list_count": list_count, "heading_count": heading_count,
+        "average_paragraph_length": round(sum(len(p.text) for p in paragraphs) / max(1, len(paragraphs)), 2),
+        "text_length": text_length, "table_cell_count": table_cells,
+    }
+
+
+def _structure_distance(left, right):
+    weights = {
+        "paragraph_count": 1.2, "table_count": 2.0, "list_count": 1.0,
+        "heading_count": 1.0, "average_paragraph_length": 0.8,
+        "text_length": 0.6, "table_cell_count": 1.5,
+    }
+    total = sum(weights.values())
+    distance = 0.0
+    for key, weight in weights.items():
+        a, b = max(0.0, float(left.get(key, 0))), max(0.0, float(right.get(key, 0)))
+        # Symmetric ratio distance is robust to documents of different sizes.
+        ratio = abs(a - b) / max(1.0, a, b)
+        distance += weight * ratio
+    return distance / total
+
+
+def get_learned_profile(name, library_path=None, document_type=None, document=None):
     library = load_style_library(library_path)
     if name not in library:
         raise ValueError(f"لم يتم العثور على الأسلوب المدرّب: {name}")
     item = dict(library[name])
+    selected_sample = None
+    structure_match_score = None
     if document_type and document_type in item.get("document_profiles", {}):
         item.update(item["document_profiles"][document_type])
+    if document is not None:
+        target = _document_structure(document)
+        candidates = [
+            sample for sample in item.get("samples", [])
+            if isinstance(sample, dict)
+            and sample.get("structure")
+            and (not document_type or sample.get("document_type") == document_type)
+        ]
+        if candidates:
+            ranked = sorted(
+                ((_structure_distance(target, sample["structure"]), sample) for sample in candidates),
+                key=lambda pair: pair[0]
+            )
+            distance, selected_sample = ranked[0]
+            structure_match_score = round(max(0.0, min(1.0, 1.0 - distance)), 3)
+            # A structurally similar example is a better template than a category-wide average.
+            for key in (
+                "font_size", "title_size", "heading_size", "space_after", "line_spacing",
+                "margin", "accent", "table_fill", "font_name", "table_font_size",
+                "body_color", "title_color", "heading_color", "table_border",
+                "title_align", "heading_align", "paragraph_align"
+            ):
+                if key in selected_sample:
+                    item[key] = selected_sample[key]
         # Keep the library name stable; the predicted category is reported separately.
     neural = (item.get("neural_profile")
               if not document_type and item.get("neural_training", {}).get("available")
@@ -539,5 +631,7 @@ def get_learned_profile(name, library_path=None, document_type=None):
         "paragraph_align": learned("paragraph_align", "right", 0.5),
         "neural_training": item.get("neural_training", {"available": False}),
         "semantic_training": item.get("semantic_training", {"available": False}),
-        "semantic_model": item.get("semantic_model")
+        "semantic_model": item.get("semantic_model"),
+        "structure_match_score": structure_match_score,
+        "matched_example": selected_sample.get("source") if selected_sample else None
     }

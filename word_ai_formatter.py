@@ -428,6 +428,8 @@ class MainWindow(QMainWindow):
                 f"توقع الشبكة العصبية: {stats.get('semantic_prediction', {}).get('document_type', 'لم يتوفر تصنيف مدرب')}\n"
                 f"درجة ثقة التصنيف: {stats.get('semantic_prediction', {}).get('confidence', 'غير متاحة')}\n"
                 f"قالب التنسيق: {stats['style_profile']}\n"
+                f"أقرب نموذج تصميم: {stats.get('matched_example') or 'استخدم متوسط الفئة'}\n"
+                f"درجة تشابه بنية المستند: {stats.get('structure_match_score') if stats.get('structure_match_score') is not None else 'غير متاحة'}\n"
                 f"مقارنة النص بعد الحفظ: {'مطابق' if stats['content_verified'] else 'يحتاج مراجعة'}\n\n"
                 f"ملف Word الناتج:\n{destination}\n"
                 f"ملف HTML المنسق:\n{stats.get('html_output') or 'تعذر إنشاؤه'}\n\n"
