@@ -28,6 +28,7 @@ def test_extract_html_colors_and_sizes(tmp_path):
     assert profile["title_color"] == (18, 52, 86)
     assert profile["heading_color"] == (36, 104, 172)
     assert profile["table_fill"] == "123456"
+    assert contrast_ratio(profile["table_header_text"], (18, 52, 86)) >= 4.5
     assert profile["font_size"] == 12.0
     assert profile["title_size"] == 18.0
 
