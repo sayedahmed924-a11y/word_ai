@@ -472,11 +472,14 @@ def train_style_profile(paths, name, library_path=None, document_type=None):
     return profile
 
 
-def get_learned_profile(name, library_path=None):
+def get_learned_profile(name, library_path=None, document_type=None):
     library = load_style_library(library_path)
     if name not in library:
         raise ValueError(f"لم يتم العثور على الأسلوب المدرّب: {name}")
-    item = library[name]
+    item = dict(library[name])
+    if document_type and document_type in item.get("document_profiles", {}):
+        item.update(item["document_profiles"][document_type])
+        item["label"] = item.get("label", name) + " — " + document_type
     neural = item.get("neural_profile") if item.get("neural_training", {}).get("available") else None
     def learned(key, default, weight=0.35):
         base = item.get(key, default)
@@ -508,5 +511,7 @@ def get_learned_profile(name, library_path=None):
         "title_align": learned("title_align", "center", 0.5),
         "heading_align": learned("heading_align", "right", 0.5),
         "paragraph_align": learned("paragraph_align", "right", 0.5),
-        "neural_training": item.get("neural_training", {"available": False})
+        "neural_training": item.get("neural_training", {"available": False}),
+        "semantic_training": item.get("semantic_training", {"available": False}),
+        "semantic_model": item.get("semantic_model")
     }
