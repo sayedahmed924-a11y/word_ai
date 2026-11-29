@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from docx import Document
 
-from html_pipeline import import_styled_html_to_docx
+from html_pipeline import import_styled_html_to_docx, export_docx_as_styled_html
 
 
 class HtmlToWordImportTests(unittest.TestCase):
@@ -53,6 +53,55 @@ th { background-color: #dceaf5; color: #145078; font-weight: bold; }
             highlight = next(run for run in paragraph.runs if run.text == "مميزة")
             self.assertTrue(highlight.bold)
             self.assertEqual(str(highlight.font.color.rgb), "CC0000")
+
+    def test_word_to_html_to_word_keeps_inline_formatting_and_tables(self):
+        from docx.shared import Pt, RGBColor
+        from docx.oxml import OxmlElement
+        from docx.oxml.ns import qn
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            original = root / "original.docx"
+            html = root / "roundtrip.html"
+            rebuilt = root / "rebuilt.docx"
+            doc = Document()
+            doc.add_paragraph("عنوان رئيسي", style="Title")
+            paragraph = doc.add_paragraph()
+            run = paragraph.add_run("نص مهم")
+            run.bold = True
+            run.font.name = "Tahoma"
+            run.font.size = Pt(16)
+            run.font.color.rgb = RGBColor(190, 20, 30)
+            doc.add_paragraph("عنصر قائمة", style="List Bullet")
+            table = doc.add_table(rows=1, cols=2)
+            table.cell(0, 0).text = "الاسم"
+            table.cell(0, 1).text = "أحمد"
+            shade = OxmlElement("w:shd")
+            shade.set(qn("w:fill"), "E2F0ED")
+            table.cell(0, 0)._tc.get_or_add_tcPr().append(shade)
+            doc.save(original)
+            profile = {
+                "accent": (31, 78, 121), "body_color": (38, 50, 56),
+                "title_color": (31, 78, 121), "heading_color": (31, 78, 121),
+                "table_border": "C6D2DC", "table_fill": "DCEAF5",
+                "font_name": "Arial", "font_size": 11, "title_size": 18,
+                "heading_size": 14, "space_after": 6, "line_spacing": 1.15,
+                "margin": 2.0, "table_font_size": 10,
+            }
+            export_docx_as_styled_html(original, html, profile)
+            html_text = html.read_text(encoding="utf-8")
+            self.assertIn("<strong>", html_text)
+            self.assertIn("font-family:Tahoma", html_text)
+            self.assertIn("<ul>", html_text)
+            self.assertIn("background-color:#E2F0ED", html_text)
+            import_styled_html_to_docx(html, rebuilt)
+            result = Document(rebuilt)
+            self.assertTrue(any(p.text == "عنوان رئيسي" for p in result.paragraphs))
+            self.assertTrue(any(p.text == "عنصر قائمة" for p in result.paragraphs))
+            imported_run = next(r for p in result.paragraphs for r in p.runs if r.text == "نص مهم")
+            self.assertTrue(imported_run.bold)
+            self.assertEqual(imported_run.font.name, "Tahoma")
+            self.assertEqual(str(imported_run.font.color.rgb), "BE141E")
+            self.assertEqual(result.tables[0].cell(0, 0).text, "الاسم")
 
     def test_import_reads_local_linked_css_without_network(self):
         with tempfile.TemporaryDirectory() as tmp:
