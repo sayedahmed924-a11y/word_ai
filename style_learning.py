@@ -86,8 +86,18 @@ def _docx_sample(path):
     section = doc.sections[0]
     margins = [v.cm for v in (section.top_margin, section.bottom_margin, section.left_margin, section.right_margin) if v]
     body = sizes["body"] or [11]
+    structure = {
+        "paragraph_count": len(paragraphs),
+        "table_count": len(doc.tables),
+        "list_count": sum(1 for p in paragraphs if p.style and "list" in (p.style.name or "").lower()),
+        "heading_count": sum(1 for p in paragraphs if "heading" in (p.style.name or "").lower()),
+        "average_paragraph_length": round(sum(len(p.text) for p in paragraphs) / max(1, len(paragraphs)), 2),
+        "text_length": sum(len(p.text) for p in paragraphs) + sum(len(cell.text) for table in doc.tables for row in table.rows for cell in row.cells),
+        "table_cell_count": sum(len(row.cells) for table in doc.tables for row in table.rows),
+    }
     return {
         "source": path.name, "source_type": "DOCX", "document_type": _document_type(doc),
+        "structure": structure,
         "training_text": "\\n".join([p.text for p in doc.paragraphs] + [cell.text for table in doc.tables for row in table.rows for cell in row.cells])[:12000],
         "font_size": _median(body, 11), "title_size": _median(sizes["title"], max(body)+6),
         "heading_size": _median(sizes["heading"], max(body)+2),
@@ -159,6 +169,11 @@ class _HTMLStyleParser(HTMLParser):
         self.text_parts = []
         self.table_count = 0
         self.title_count = 0
+        self.paragraph_count = 0
+        self.heading_count = 0
+        self.list_count = 0
+        self.table_cell_count = 0
+        self.text_length = 0
         self.in_style = False
         self.style_buffer = []
 
@@ -168,8 +183,16 @@ class _HTMLStyleParser(HTMLParser):
             self.in_style = True
         if tag == "table":
             self.table_count += 1
+        if tag in ("td", "th"):
+            self.table_cell_count += 1
+        if tag == "p":
+            self.paragraph_count += 1
+        if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            self.heading_count += 1
         if tag in ("h1", "title"):
             self.title_count += 1
+        if tag in ("li",):
+            self.list_count += 1
         if attrs.get("style"):
             self.inline.append((tag, attrs.get("class", ""), _declarations(attrs["style"])))
 
@@ -185,6 +208,7 @@ class _HTMLStyleParser(HTMLParser):
             self.style_buffer.append(data)
         elif data.strip():
             self.text_count += len(data.strip())
+            self.text_length += len(data.strip())
             self.text_parts.append(data.strip())
 
 
@@ -328,8 +352,17 @@ def _html_sample(path):
         "title_align": _mode(title_alignments, "center"),
         "heading_align": _mode(heading_alignments, "right"),
         "paragraph_align": _mode(alignments, "right"),
-        "paragraph_count": parser.text_count,
-        "table_count": parser.table_count
+        "paragraph_count": parser.paragraph_count,
+        "table_count": parser.table_count,
+        "structure": {
+            "paragraph_count": parser.paragraph_count,
+            "table_count": parser.table_count,
+            "list_count": parser.list_count,
+            "heading_count": parser.heading_count,
+            "average_paragraph_length": round(parser.text_length / max(1, parser.paragraph_count), 2),
+            "text_length": parser.text_length,
+            "table_cell_count": parser.table_cell_count,
+        }
     }
 
 
