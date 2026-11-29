@@ -201,6 +201,17 @@ class MainWindow(QMainWindow):
         self.report.setReadOnly(True)
         self.report.setPlaceholderText("سيظهر هنا ملخص المستند بعد التنسيق.")
         layout.addWidget(self.report, 1)
+        feedback_row = QHBoxLayout()
+        self.accept_feedback_btn = QPushButton("اعتماد التنسيق وتحسين التعلم")
+        self.accept_feedback_btn.setEnabled(False)
+        self.accept_feedback_btn.clicked.connect(lambda: self.record_feedback(True))
+        self.reject_feedback_btn = QPushButton("رفض التنسيق")
+        self.reject_feedback_btn.setEnabled(False)
+        self.reject_feedback_btn.clicked.connect(lambda: self.record_feedback(False))
+        feedback_row.addWidget(self.accept_feedback_btn)
+        feedback_row.addWidget(self.reject_feedback_btn)
+        layout.addLayout(feedback_row)
+        self.last_feedback_profile = None
         self.last_output = None
         self.last_html_output = None
         self.last_analysis = None
@@ -413,6 +424,9 @@ class MainWindow(QMainWindow):
             self.progress.setValue(100)
             self.last_output = str(destination)
             self.last_html_output = stats.get("html_output")
+            self.last_feedback_profile = stats.get("feedback_profile_key")
+            self.accept_feedback_btn.setEnabled(bool(self.last_feedback_profile))
+            self.reject_feedback_btn.setEnabled(bool(self.last_feedback_profile))
             self.preview_after_btn.setEnabled(True)
             self.open_html_btn.setEnabled(bool(self.last_html_output and Path(self.last_html_output).exists()))
             self.status.setText(f"اكتمل التنسيق: {destination}")
@@ -433,6 +447,8 @@ class MainWindow(QMainWindow):
                 f"مقارنة النص بعد الحفظ: {'مطابق' if stats['content_verified'] else 'يحتاج مراجعة'}\n"
                 f"تقييم جودة التنسيق: {stats.get('quality_report', {}).get('score', 'غير متاح')}/100 "
                 f"({stats.get('quality_report', {}).get('label', 'غير متاح')})\n"
+                f"سجل قبول/رفض هذا القالب: {stats.get('profile_feedback', {}).get('accepted', 0)} قبول / "
+                f"{stats.get('profile_feedback', {}).get('rejected', 0)} رفض\n"
                 f"فحوصات الجودة:\n" +
                 "\n".join(
                     f"- {item['name']}: {item['score']}%"
@@ -455,6 +471,27 @@ class MainWindow(QMainWindow):
             self.status.setText("حدث خطأ أثناء المعالجة.")
 
 
+
+    def record_feedback(self, accepted):
+        if not self.last_feedback_profile:
+            QMessageBox.warning(self, "التقييم", "لا يوجد قالب تنسيق مرتبط بالنتيجة الحالية.")
+            return
+        try:
+            from feedback_learning import record_format_feedback
+            summary = record_format_feedback(self.last_feedback_profile, accepted=accepted)
+            decision = "اعتماد" if accepted else "رفض"
+            self.status.setText(f"تم تسجيل {decision} القالب. إجمالي الملاحظات: {summary['feedback_count']}.")
+            self.report.append(
+                f"\nتغذية راجعة: {decision} القالب «{self.last_feedback_profile}». "
+                f"قبول: {summary['accepted']}، رفض: {summary['rejected']}، "
+                f"تأثير التعلم الحالي: {summary['recommendation_adjustment']:+.3f}"
+            )
+            self.accept_feedback_btn.setEnabled(False)
+            self.reject_feedback_btn.setEnabled(False)
+            QMessageBox.information(self, "تم حفظ الملاحظة",
+                "تم حفظ قرارك محليًا. ستؤثر الملاحظات المتكررة تدريجيًا في ترتيب القوالب المستقبلية.")
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذر حفظ الملاحظة", str(exc))
 
     def analyze_structure(self):
         if not self.source:
