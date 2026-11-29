@@ -109,8 +109,7 @@ th { background-color: #dceaf5; color: #145078; font-weight: bold; }
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             png = base64.b64decode(
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/"
-                "l9sAAAAASUVORK5CYII="
+                "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP8z8Dwn4GBgYGJAQoAHxcCAk+Uzr4AAAAASUVORK5CYII="
             )
             original = root / "picture.docx"
             html = root / "picture.html"
@@ -143,8 +142,7 @@ th { background-color: #dceaf5; color: #145078; font-weight: bold; }
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             png = base64.b64decode(
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/"
-                "l9sAAAAASUVORK5CYII="
+                "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP8z8Dwn4GBgYGJAQoAHxcCAk+Uzr4AAAAASUVORK5CYII="
             )
             (root / "pixel.png").write_bytes(png)
             html = root / "images.html"
