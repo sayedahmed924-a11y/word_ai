@@ -648,7 +648,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         learned_name = style_profile.split(":", 1)[1]
         library = load_style_library(style_library_path)
         learned_item = library.get(learned_name, {})
-        text_for_classification = "\\n".join(
+        text_for_classification = "\n".join(
             [p.text for p in doc.paragraphs] +
             [cell.text for table in doc.tables for row in table.rows for cell in row.cells]
         )[:12000]
