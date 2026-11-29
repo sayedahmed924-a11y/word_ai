@@ -738,7 +738,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         semantic_role = semantic_roles.get(id(paragraph._p))
         is_title = semantic_role == "title" or (semantic_role is None and nonempty_index == 1 and len(text) <= 100)
         is_heading = semantic_role == "heading" or (semantic_role is None and _looks_heading(text))
-        is_list = semantic_role == "list_item" or bool(re.match(r"^\\s*([•●▪◦\\-–]|\\d+[.)]|[٠-٩]+[.)])\\s+", text))
+        is_list = semantic_role == "list_item" or bool(re.match(r"^\s*([•●▪◦\-–]|\d+[.)]|[٠-٩]+[.)])\s+", text))
         if semantic_role == "signature":
             paragraph.paragraph_format.keep_together = True
         elif semantic_role == "warning":
