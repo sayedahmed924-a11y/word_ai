@@ -114,5 +114,27 @@ th { background-color: #DCEAF5; font-size: 12pt; }
 
 
 
+    def test_retraining_same_profile_accumulates_examples(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            library = root / "styles.json"
+            first = root / "first.html"
+            second = root / "second.html"
+            first.write_text(
+                '<html><style>body{font-size:12pt} h1{font-size:20pt;color:#123456}</style><body><h1>A</h1></body></html>',
+                encoding="utf-8"
+            )
+            second.write_text(
+                '<html><style>body{font-size:16pt} h1{font-size:24pt;color:#123456}</style><body><h1>B</h1></body></html>',
+                encoding="utf-8"
+            )
+            initial = train_style_profile([first], "مستمر", library)
+            updated = train_style_profile([second], "مستمر", library)
+            self.assertEqual(initial["sample_count"], 1)
+            self.assertEqual(updated["sample_count"], 2)
+            self.assertEqual(updated["font_size"], 14)
+            self.assertEqual(updated["title_size"], 22)
+
+
 if __name__ == "__main__":
     unittest.main()
