@@ -263,8 +263,65 @@ def _canonical_field(label):
     return _ALIAS_LOOKUP.get(key, _clean(label).strip(" :：="))
 
 
+def _extract_existing_table_records(doc):
+    """Read simple student tables whose first row contains recognizable field headers."""
+    records = []
+    for table_index, table in enumerate(doc.tables, start=1):
+        if not table.rows:
+            continue
+        header_cells = [_canonical_field(cell.text) for cell in table.rows[0].cells]
+        recognized_positions = {
+            index: field for index, field in enumerate(header_cells)
+            if field in FIELD_ALIASES
+        }
+        if len(set(recognized_positions.values())) < 2:
+            continue
+        for row_index, row in enumerate(table.rows[1:], start=2):
+            fields = {}
+            for col_index, field in recognized_positions.items():
+                if col_index < len(row.cells):
+                    value = _clean(row.cells[col_index].text)
+                    if value:
+                        fields[field] = value
+            if len(fields) < 2:
+                continue
+            records.append({
+                "fields": fields,
+                "recognized_fields": list(fields),
+                "confidence": "مرتفع" if len(fields) >= 3 else "متوسط",
+                "source": "table",
+                "table_index": table_index,
+                "row_index": row_index,
+            })
+    return records
+
+
+def _audit_student_records(records, headers):
+    """Mark blank cells and likely duplicate identifiers without changing values."""
+    required = [field for field in ("اسم الطالب", "الرقم الجامعي", "القسم") if field in headers]
+    seen, duplicates = {}, []
+    for record_index, record in enumerate(records, start=1):
+        fields = record["fields"]
+        record["missing_fields"] = [field for field in required if not _clean(fields.get(field, ""))]
+        student_id = _clean(fields.get("الرقم الجامعي", ""))
+        student_name = _clean(fields.get("اسم الطالب", ""))
+        key = ("id", re.sub(r"\s+", "", student_id).casefold()) if student_id else (
+            ("name", re.sub(r"\s+", "", student_name).casefold()) if student_name else None
+        )
+        if key and key[1]:
+            if key in seen:
+                duplicates.append({
+                    "field": "الرقم الجامعي" if key[0] == "id" else "اسم الطالب",
+                    "value": key[1],
+                    "record_indices": [seen[key], record_index],
+                })
+            else:
+                seen[key] = record_index
+    return duplicates
+
+
 def analyze_document_structure(source):
-    """Find consecutive label/value paragraphs and suggest safe tabular layouts."""
+    """Analyze labeled paragraphs and simple existing student tables without editing the DOCX."""
     doc = Document(str(source))
     groups, current = [], []
     for paragraph in doc.paragraphs:
@@ -283,39 +340,50 @@ def analyze_document_structure(source):
     if current:
         groups.append(current)
 
-    candidates = []
+    records = []
     for group in groups:
         fields = dict(group)
         recognized = [key for key in fields if key in FIELD_ALIASES]
         has_student_identity = ("اسم الطالب" in fields or "الرقم الجامعي" in fields)
         if len(fields) >= 3 and (len(recognized) >= 2 or has_student_identity):
-            candidates.append({
+            records.append({
                 "fields": fields,
                 "recognized_fields": recognized,
                 "confidence": "مرتفع" if len(recognized) >= 3 else "متوسط",
+                "source": "paragraphs",
             })
 
+    table_records = _extract_existing_table_records(doc)
+    records.extend(table_records)
     headers = []
     for canonical in FIELD_ALIASES:
-        if any(canonical in item["fields"] for item in candidates):
+        if any(canonical in item["fields"] for item in records):
             headers.append(canonical)
-    for item in candidates:
+    for item in records:
         for key in item["fields"]:
             if key not in FIELD_ALIASES and key not in headers:
                 headers.append(key)
 
+    duplicates = _audit_student_records(records, headers)
+    missing_count = sum(1 for record in records if record.get("missing_fields"))
     return {
         "document_type": _document_type(doc),
         "paragraph_count": len(doc.paragraphs),
-        "candidate_count": len(candidates),
+        "table_count": len(doc.tables),
+        "candidate_count": len(records),
+        "paragraph_record_count": sum(1 for item in records if item.get("source") == "paragraphs"),
+        "table_record_count": len(table_records),
         "headers": headers,
-        "records": candidates,
+        "records": records,
+        "duplicate_groups": duplicates,
+        "duplicate_count": len(duplicates),
+        "records_with_missing_fields": missing_count,
         "warnings": [
-            "الاقتراح يعتمد على فقرات منفصلة بصيغة (اسم الحقل: القيمة).",
-            "راجع ترتيب الأعمدة والقيم يدويًا؛ لم يتم تعديل المستند الأصلي.",
+            "تم تحليل الفقرات بصيغة (اسم الحقل: القيمة) والجداول التي يحتوي صفها الأول على عناوين حقول معروفة.",
+            "التكرار المحتمل يعتمد على الرقم الجامعي، أو الاسم عند غياب الرقم؛ راجع الحالات يدويًا.",
+            "الحقول الفارغة تُكتشف داخل الأعمدة الموجودة فقط؛ لم يتم تعديل المستند الأصلي.",
         ],
     }
-
 
 def render_suggestion_preview(analysis):
     """Render extracted candidate records as escaped HTML for local review."""
