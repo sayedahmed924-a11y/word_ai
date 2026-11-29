@@ -162,8 +162,15 @@ def apply_learned_style_preferences(profile, feedback_path=None):
             continue
         dimension_changed = []
         for field in fields:
-            values = [sample.get(field) for sample in liked
-                      if isinstance(sample, dict) and field in sample]
+            disliked_values = {
+                json.dumps(sample[field], ensure_ascii=False, sort_keys=True)
+                for sample in disliked if isinstance(sample, dict) and field in sample
+            }
+            values = [
+                sample[field] for sample in liked
+                if isinstance(sample, dict) and field in sample
+                and json.dumps(sample[field], ensure_ascii=False, sort_keys=True) not in disliked_values
+            ]
             preferred = _aggregate_values(values)
             if preferred is not None and result.get(field) != preferred:
                 result[field] = preferred
