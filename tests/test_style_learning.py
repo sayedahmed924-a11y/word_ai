@@ -56,6 +56,43 @@ class StyleLearningTests(unittest.TestCase):
             self.assertIn("تدريب الشبكات العصبية", events[-1][2])
             self.assertEqual(profile["semantic_text_samples_retained"], 2)
 
+    def test_selects_closest_template_by_document_structure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            compact = root / "compact.html"
+            long = root / "long.html"
+            compact.write_text(
+                '<style>body{font-size:12pt} h1{font-size:22pt;color:#123456}</style>'
+                '<h1>تقرير إداري</h1><p>ملخص موجز</p><p>نتائج التقرير</p>'
+                '<table><tr><th>البند</th><th>القيمة</th></tr></table>',
+                encoding="utf-8"
+            )
+            long.write_text(
+                '<style>body{font-size:10pt} h1{font-size:15pt;color:#654321}</style>'
+                '<h1>تقرير إداري مطول</h1>'
+                + "".join(f"<p>فقرة طويلة رقم {i} تحتوي على تفاصيل كثيرة حول الموضوع الإداري.</p>" for i in range(8)),
+                encoding="utf-8"
+            )
+            library = root / "styles.json"
+            train_style_profile(
+                [compact, long], "تقارير متنوعة", library,
+                document_type="تقرير إداري"
+            )
+            target_path = root / "target.docx"
+            target = Document()
+            target.add_paragraph("تقرير إداري")
+            target.add_paragraph("ملخص موجز")
+            target.add_table(rows=1, cols=2)
+            target.save(target_path)
+            selected = get_learned_profile(
+                "تقارير متنوعة", library, "تقرير إداري", Document(target_path)
+            )
+            self.assertEqual(selected["matched_example"], "compact.html")
+            self.assertEqual(selected["font_size"], 12.0)
+            self.assertIsNotNone(selected["structure_match_score"])
+            self.assertGreaterEqual(selected["structure_match_score"], 0.0)
+            self.assertLessEqual(selected["structure_match_score"], 1.0)
+
     def test_rejects_empty_training_set(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(ValueError):
