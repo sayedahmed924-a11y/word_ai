@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -97,7 +98,11 @@ class StyleRecommenderTests(unittest.TestCase):
                     }]
                 }
             }
-            recommendation, profile = get_recommended_profile(doc, library, "تقرير إداري")
+            library_path = Path(temp) / "style_library.json"
+            library_path.write_text(json.dumps(library, ensure_ascii=False), encoding="utf-8")
+            recommendation, profile = get_recommended_profile(
+                doc, library, "تقرير إداري", library_path=library_path
+            )
             self.assertEqual(recommendation["selected_profile"], "blue-office")
             self.assertEqual(profile["font_name"], "Tahoma")
             self.assertEqual(profile["table_fill"], "DDEEFF")
