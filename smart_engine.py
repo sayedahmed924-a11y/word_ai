@@ -221,7 +221,7 @@ def convert_labeled_blocks(doc, rtl=True, minimum_rows=3, maximum_rows=15, profi
                 cells[0].text, cells[1].text = pair
                 for cell in cells:
                     cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
-                    _borders(cell)
+                    _borders(cell, profile.get("table_border", "C6D2DC"))
                     if row_index == 0:
                         _shade(cell, profile["table_fill"])
                     for paragraph in cell.paragraphs:
@@ -229,7 +229,8 @@ def convert_labeled_blocks(doc, rtl=True, minimum_rows=3, maximum_rows=15, profi
                             _set_rtl(paragraph)
                         for run in paragraph.runs:
                             _font(run, profile.get("table_font_size", 10), row_index == 0,
-                                  profile["accent"] if row_index == 0 else None, profile.get("font_name", "Arial"))
+                                  tuple(profile.get("table_header_text", profile["accent"])) if row_index == 0 else tuple(profile.get("body_color", (38,50,56))),
+                                  profile.get("font_name", "Arial"))
             for paragraph, _ in part:
                 paragraph._element.getparent().remove(paragraph._element)
             converted += len(part)
@@ -642,6 +643,18 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     before = _content_signature(doc)
     kind = _document_type(doc)
     semantic_prediction = None
+    tiny_color_selected = False
+    if style_profile == "tiny-ai":
+        try:
+            from tiny_color_ai import select_style_profile
+            tiny_profile = select_style_profile(kind, db_path=style_library_path)
+        except Exception:
+            tiny_profile = None
+        if tiny_profile:
+            profile = tiny_profile
+            tiny_color_selected = True
+        else:
+            style_profile = "auto"
     if style_profile.startswith("learned:"):
         from style_learning import load_style_library
         from semantic_learning import predict_classifier
@@ -667,7 +680,9 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             "مستند مالي": "data",
             "تقرير إداري": "report",
         }.get(kind, "official")
-    if style_profile.startswith("learned:"):
+    if tiny_color_selected:
+        pass
+    elif style_profile.startswith("learned:"):
         from style_learning import get_learned_profile
         learned_name = style_profile.split(":", 1)[1]
         profile = get_learned_profile(
@@ -744,7 +759,8 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             stats["list_items"] += 1
             paragraph.paragraph_format.right_indent = Cm(0.35)
             for run in paragraph.runs:
-                _font(run, profile["font_size"], font_name=profile.get("font_name", "Arial"))
+                _font(run, profile["font_size"], color=tuple(profile.get("body_color", (38,50,56))),
+                      font_name=profile.get("font_name", "Arial"))
         else:
             align = profile.get("paragraph_align", "right")
             paragraph.alignment = {"center": WD_ALIGN_PARAGRAPH.CENTER, "left": WD_ALIGN_PARAGRAPH.LEFT,
