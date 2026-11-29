@@ -29,6 +29,8 @@ def recommend_style_profiles(document, library, document_type=None, top_k=3, fee
         if not isinstance(profile, dict):
             continue
         samples = profile.get("samples", [])
+        feedback = get_profile_feedback_summary(profile_name, feedback_path)
+        adjustment = feedback["recommendation_adjustment"]
         best = None
         for sample in samples:
             if not isinstance(sample, dict) or not isinstance(sample.get("structure"), dict):
@@ -40,8 +42,6 @@ def recommend_style_profiles(document, library, document_type=None, top_k=3, fee
             # A category mismatch is penalized, not silently discarded: this
             # permits a useful structural match when no same-category example exists.
             base_score = structural_score + (0.08 if type_match else -0.18 if document_type and sample_type else 0.0)
-            feedback = get_profile_feedback_summary(profile_name, feedback_path)
-            adjustment = feedback["recommendation_adjustment"]
             score = max(0.0, min(1.0, base_score + adjustment))
             candidate = {
                 "score": score,
