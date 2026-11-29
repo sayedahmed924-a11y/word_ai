@@ -149,6 +149,44 @@ class SmartEngineTests(unittest.TestCase):
             self.assertEqual(stats["converted_paragraphs"], 3)
             self.assertTrue(stats["content_verified"])
 
+    def test_analyzes_existing_student_table_and_detects_duplicates_and_missing_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "existing_table.docx"
+            doc = Document()
+            table = doc.add_table(rows=1, cols=3)
+            for index, value in enumerate(["اسم الطالب", "الرقم الجامعي", "القسم"]):
+                table.rows[0].cells[index].text = value
+            first = table.add_row().cells
+            first[0].text, first[1].text, first[2].text = "أحمد", "20270001", "مدني"
+            second = table.add_row().cells
+            second[0].text, second[1].text, second[2].text = "سارة", "20270001", ""
+            doc.save(source)
+
+            result = analyze_document_structure(source)
+            self.assertEqual(result["table_record_count"], 2)
+            self.assertEqual(result["duplicate_count"], 1)
+            self.assertEqual(result["records_with_missing_fields"], 1)
+            self.assertEqual(result["records"][1]["missing_fields"], ["القسم"])
+            self.assertEqual(result["records"][0]["fields"]["القسم"], "مدني")
+
+    def test_suggestion_copy_combines_existing_table_records(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "table_source.docx"
+            output = Path(tmp) / "table_suggestion.docx"
+            doc = Document()
+            table = doc.add_table(rows=2, cols=3)
+            for index, value in enumerate(["اسم الطالب", "الرقم الجامعي", "القسم"]):
+                table.rows[0].cells[index].text = value
+            for index, value in enumerate(["أحمد", "20270001", "مدني"]):
+                table.rows[1].cells[index].text = value
+            doc.save(source)
+            analysis = analyze_document_structure(source)
+            result = create_suggestion_copy(source, output, analysis)
+            self.assertEqual(result["records"], 1)
+            self.assertEqual(len(Document(output).tables), 2)
+            self.assertEqual(len(Document(source).tables), 1)
+
+
 
 if __name__ == "__main__":
     unittest.main()
