@@ -58,15 +58,22 @@ class FeedbackLearningTests(unittest.TestCase):
     def test_approved_style_snapshots_are_learned_per_dimension(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "feedback.json"
-            approved = {
+            approved_good = {
                 "typography": {"font_name": "Tahoma", "font_size": 12, "title_size": 20},
                 "colors": {"accent": [20, 70, 120], "title_color": [20, 70, 120]},
                 "spacing": {"space_after": 8, "line_spacing": 1.2, "margin": 2.2},
             }
-            for _ in range(2):
-                record_format_feedback(
-                    "blue-office", True, style_snapshot=approved, feedback_path=path
-                )
+            approved_bad = {
+                "typography": {"font_name": "Tahoma", "font_size": 12, "title_size": 20},
+                "colors": {"accent": [200, 10, 10], "title_color": [200, 10, 10]},
+                "spacing": {"space_after": 8, "line_spacing": 1.2, "margin": 2.2},
+            }
+            record_format_feedback(
+                "blue-office", True, style_snapshot=approved_good, feedback_path=path
+            )
+            record_format_feedback(
+                "blue-office", True, style_snapshot=approved_bad, feedback_path=path
+            )
             rejected = {
                 "colors": {"accent": [200, 10, 10], "title_color": [200, 10, 10]}
             }
