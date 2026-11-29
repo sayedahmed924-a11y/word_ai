@@ -649,7 +649,8 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             from style_recommender import get_recommended_profile
             library = load_style_library(style_library_path)
             style_recommendation, recommended = get_recommended_profile(
-                doc, library, document_type=kind, top_k=3
+                doc, library, document_type=kind, top_k=3,
+                library_path=style_library_path
             )
             if recommended:
                 style_profile = "learned:" + style_recommendation["selected_profile"]
