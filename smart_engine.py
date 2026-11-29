@@ -396,6 +396,8 @@ def render_suggestion_preview(analysis):
         "th{background:#dceaf5} .note{color:#805b20}</style></head><body>",
         "<h2>اقتراح تنظيم بيانات المستند</h2>",
         "<p>عدد السجلات المرشحة: " + str(len(records)) + "</p>",
+        "<p>تكرارات محتملة: " + str(analysis.get("duplicate_count", 0)) +
+        " | سجلات بها حقول فارغة: " + str(analysis.get("records_with_missing_fields", 0)) + "</p>",
     ]
     if not records:
         parts.append("<p>لم يتم العثور على مجموعة حقول واضحة تكفي لاقتراح جدول.</p>")
@@ -409,6 +411,20 @@ def render_suggestion_preview(analysis):
             parts.extend("<td>" + escape(str(fields.get(header, ""))) + "</td>" for header in headers)
             parts.append("</tr>")
         parts.append("</tbody></table>")
+        if analysis.get("duplicate_groups"):
+            parts.append("<h3>تكرارات محتملة تحتاج مراجعة</h3><ul>")
+            for item in analysis["duplicate_groups"]:
+                label = item["field"] + ": " + item["value"]
+                rows = ", ".join(map(str, item["record_indices"]))
+                parts.append("<li>" + escape(label + " — السجلات " + rows) + "</li>")
+            parts.append("</ul>")
+        incomplete = [item for item in records if item.get("missing_fields")]
+        if incomplete:
+            parts.append("<h3>سجلات بها حقول فارغة</h3><ul>")
+            for index, item in enumerate(incomplete, start=1):
+                parts.append("<li>سجل " + str(index) + ": " +
+                             escape("، ".join(item["missing_fields"])) + "</li>")
+            parts.append("</ul>")
     parts.append("<p class='note'>هذه معاينة اقتراح فقط؛ لم يتم تغيير الملف الأصلي أو إعادة كتابة البيانات.</p>")
     parts.append("</body></html>")
     return "".join(parts)
