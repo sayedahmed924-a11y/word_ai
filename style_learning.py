@@ -9,6 +9,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from docx import Document
+from docx.text.paragraph import Paragraph
 
 
 def default_library_path():
@@ -39,6 +40,24 @@ def _rgb(run):
         return tuple(int(raw[i:i+2], 16) for i in (0, 2, 4)) if len(raw) >= 6 else None
     except Exception:
         return None
+
+
+def _docx_block_sequence(document):
+    """Return semantic top-level block order, preserving paragraph/table interleaving."""
+    sequence = []
+    body = document.element.body
+    for child in body.iterchildren():
+        tag = child.tag.rsplit("}", 1)[-1]
+        if tag == "p":
+            paragraph = Paragraph(child, document)
+            if not (paragraph.text or "").strip():
+                continue
+            style_name = (paragraph.style.name or "").lower()
+            sequence.append("H" if "heading" in style_name or "title" in style_name else
+                            "L" if "list" in style_name else "P")
+        elif tag == "tbl":
+            sequence.append("T")
+    return sequence[:120]
 
 
 def _docx_sample(path):
@@ -86,6 +105,14 @@ def _docx_sample(path):
     section = doc.sections[0]
     margins = [v.cm for v in (section.top_margin, section.bottom_margin, section.left_margin, section.right_margin) if v]
     body = sizes["body"] or [11]
+    table_shapes = [f"{len(table.rows)}x{max((len(row.cells) for row in table.rows), default=0)}" for table in doc.tables]
+    block_sequence = _docx_block_sequence(doc)
+    section = doc.sections[0] if doc.sections else None
+    header_text = sum(len(p.text) for sec in doc.sections for p in sec.header.paragraphs)
+    footer_text = sum(len(p.text) for sec in doc.sections for p in sec.footer.paragraphs)
+    image_count = len(doc.element.xpath(".//a:blip"))
+    page_break_count = sum(1 for p in doc.paragraphs for run in p.runs
+                           if run._element.xpath(".//w:br[@w:type='page']"))
     structure = {
         "paragraph_count": len(paragraphs),
         "table_count": len(doc.tables),
@@ -94,6 +121,17 @@ def _docx_sample(path):
         "average_paragraph_length": round(sum(len(p.text) for p in paragraphs) / max(1, len(paragraphs)), 2),
         "text_length": sum(len(p.text) for p in paragraphs) + sum(len(cell.text) for table in doc.tables for row in table.rows for cell in row.cells),
         "table_cell_count": sum(len(row.cells) for table in doc.tables for row in table.rows),
+        "table_column_count": sum(max((len(row.cells) for row in table.rows), default=0) for table in doc.tables),
+        "max_table_columns": max((max((len(row.cells) for row in table.rows), default=0) for table in doc.tables), default=0),
+        "section_count": len(doc.sections),
+        "image_count": image_count,
+        "header_text_length": header_text,
+        "footer_text_length": footer_text,
+        "page_break_count": page_break_count,
+        "page_width_cm": round(section.page_width.cm, 2) if section and section.page_width else 0,
+        "page_height_cm": round(section.page_height.cm, 2) if section and section.page_height else 0,
+        "block_sequence": block_sequence[:120],
+        "table_shapes": table_shapes[:40],
     }
     return {
         "source": path.name, "source_type": "DOCX", "document_type": _document_type(doc),
@@ -174,6 +212,14 @@ class _HTMLStyleParser(HTMLParser):
         self.list_count = 0
         self.table_cell_count = 0
         self.text_length = 0
+        self.heading_levels = Counter()
+        self.section_count = 0
+        self.image_count = 0
+        self.table_rows = 0
+        self.table_columns = 0
+        self.current_row_cells = 0
+        self.table_shapes = []
+        self.block_sequence = []
         self.in_style = False
         self.style_buffer = []
 
@@ -183,20 +229,40 @@ class _HTMLStyleParser(HTMLParser):
             self.in_style = True
         if tag == "table":
             self.table_count += 1
+            self.table_rows = 0
+            self.table_columns = 0
+            self.block_sequence.append("T")
+        if tag == "tr" and self.table_count:
+            self.table_rows += 1
+            self.current_row_cells = 0
         if tag in ("td", "th"):
             self.table_cell_count += 1
+            if self.table_count:
+                self.current_row_cells += 1
         if tag == "p":
             self.paragraph_count += 1
+            self.block_sequence.append("P")
         if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
             self.heading_count += 1
+            self.heading_levels[tag] += 1
+            self.block_sequence.append("H")
         if tag in ("h1", "title"):
             self.title_count += 1
+        if tag == "section":
+            self.section_count += 1
+        if tag == "img":
+            self.image_count += 1
         if tag in ("li",):
             self.list_count += 1
+            self.block_sequence.append("L")
         if attrs.get("style"):
             self.inline.append((tag, attrs.get("class", ""), _declarations(attrs["style"])))
 
     def handle_endtag(self, tag):
+        if tag == "tr" and self.table_count:
+            self.table_columns = max(self.table_columns, self.current_row_cells)
+        if tag == "table" and self.table_count:
+            self.table_shapes.append(f"{self.table_rows}x{self.table_columns}")
         if tag == "style":
             self.in_style = False
             css = "".join(self.style_buffer)
@@ -362,6 +428,17 @@ def _html_sample(path):
             "average_paragraph_length": round(parser.text_length / max(1, parser.paragraph_count), 2),
             "text_length": parser.text_length,
             "table_cell_count": parser.table_cell_count,
+            "table_column_count": sum(int(shape.split("x")[1]) for shape in parser.table_shapes),
+            "max_table_columns": max((int(shape.split("x")[1]) for shape in parser.table_shapes), default=0),
+            "section_count": parser.section_count,
+            "image_count": parser.image_count,
+            "header_text_length": 0,
+            "footer_text_length": 0,
+            "page_break_count": len(re.findall(r"page-break-(?:before|after)\\s*:\\s*always", raw, re.I)),
+            "page_width_cm": 0,
+            "page_height_cm": 0,
+            "block_sequence": parser.block_sequence[:120],
+            "table_shapes": parser.table_shapes[:40],
         }
     }
 
@@ -538,27 +615,69 @@ def _document_structure(document):
     text_length = sum(len(p.text) for p in paragraphs) + sum(
         len(cell.text) for table in tables for row in table.rows for cell in row.cells
     )
+    table_shapes = [f"{len(table.rows)}x{max((len(row.cells) for row in table.rows), default=0)}" for table in tables]
+    block_sequence = _docx_block_sequence(document)
+    sections = list(document.sections)
+    section = sections[0] if sections else None
+    header_text = sum(len(p.text) for sec in sections for p in sec.header.paragraphs)
+    footer_text = sum(len(p.text) for sec in sections for p in sec.footer.paragraphs)
+    image_count = len(document.element.xpath(".//a:blip"))
+    page_break_count = sum(1 for p in document.paragraphs for run in p.runs
+                           if run._element.xpath(".//w:br[@w:type='page']"))
     return {
         "paragraph_count": len(paragraphs), "table_count": len(tables),
         "list_count": list_count, "heading_count": heading_count,
         "average_paragraph_length": round(sum(len(p.text) for p in paragraphs) / max(1, len(paragraphs)), 2),
         "text_length": text_length, "table_cell_count": table_cells,
+        "table_column_count": sum(max((len(row.cells) for row in table.rows), default=0) for table in tables),
+        "max_table_columns": max((max((len(row.cells) for row in table.rows), default=0) for table in tables), default=0),
+        "section_count": len(sections), "image_count": image_count,
+        "header_text_length": header_text, "footer_text_length": footer_text,
+        "page_break_count": page_break_count,
+        "page_width_cm": round(section.page_width.cm, 2) if section and section.page_width else 0,
+        "page_height_cm": round(section.page_height.cm, 2) if section and section.page_height else 0,
+        "block_sequence": block_sequence[:120], "table_shapes": table_shapes[:40],
     }
+
+
+def _sequence_distance(left, right):
+    left, right = list(left or [])[:120], list(right or [])[:120]
+    if not left and not right:
+        return 0.0
+    if not left or not right:
+        return 1.0
+    previous = list(range(len(right) + 1))
+    for i, a in enumerate(left, 1):
+        current = [i]
+        for j, b in enumerate(right, 1):
+            current.append(min(current[-1] + 1, previous[j] + 1,
+                               previous[j - 1] + (a != b)))
+        previous = current
+    return previous[-1] / max(len(left), len(right), 1)
 
 
 def _structure_distance(left, right):
     weights = {
-        "paragraph_count": 1.2, "table_count": 2.0, "list_count": 1.0,
-        "heading_count": 1.0, "average_paragraph_length": 0.8,
-        "text_length": 0.6, "table_cell_count": 1.5,
+        "paragraph_count": 1.0, "table_count": 1.8, "list_count": 1.0,
+        "heading_count": 1.1, "average_paragraph_length": 0.7,
+        "text_length": 0.5, "table_cell_count": 1.2,
+        "table_column_count": 1.1, "max_table_columns": 0.8,
+        "section_count": 0.7, "image_count": 0.8,
+        "header_text_length": 0.4, "footer_text_length": 0.4,
+        "page_break_count": 0.5, "page_width_cm": 0.3, "page_height_cm": 0.3,
     }
-    total = sum(weights.values())
+    total = sum(weights.values()) + 1.5
     distance = 0.0
     for key, weight in weights.items():
         a, b = max(0.0, float(left.get(key, 0))), max(0.0, float(right.get(key, 0)))
-        # Symmetric ratio distance is robust to documents of different sizes.
         ratio = abs(a - b) / max(1.0, a, b)
         distance += weight * ratio
+    distance += 1.5 * _sequence_distance(left.get("block_sequence"), right.get("block_sequence"))
+    left_shapes, right_shapes = left.get("table_shapes", []), right.get("table_shapes", [])
+    if left_shapes or right_shapes:
+        shape_distance = _sequence_distance(left_shapes, right_shapes)
+        distance += 0.8 * shape_distance
+        total += 0.8
     return distance / total
 
 
