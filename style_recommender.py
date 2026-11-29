@@ -80,13 +80,13 @@ def recommend_style_profiles(document, library, document_type=None, top_k=3):
     }
 
 
-def get_recommended_profile(document, library, document_type=None, top_k=3):
+def get_recommended_profile(document, library, document_type=None, top_k=3, library_path=None):
     """Return recommendation metadata and a resolved learned style profile."""
     recommendation = recommend_style_profiles(document, library, document_type, top_k)
     selected = recommendation["selected_profile"]
     profile = None
     if selected:
-        profile = get_learned_profile(selected, document_type=document_type, document=document)
+        profile = get_learned_profile(selected, library_path=library_path, document_type=document_type, document=document)
         profile["recommendation_confidence"] = recommendation["confidence"]
         profile["recommendation_ranked"] = recommendation["ranked"]
         profile["recommendation_reason"] = recommendation["reason"]
