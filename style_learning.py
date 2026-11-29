@@ -236,8 +236,7 @@ class _HTMLStyleParser(HTMLParser):
             self.table_rows += 1
             self.current_row_cells = 0
         if tag in ("td", "th"):
-            self.table_cell_count += 1
-            if self.table_count:
+            self.table_cell_count += 1            if self.table_count:
                 self.current_row_cells += 1
         if tag == "p":
             self.paragraph_count += 1
@@ -464,6 +463,48 @@ def load_style_library(library_path=None):
         return {}
 
 
+def _build_training_report(samples, errors, total_files):
+    """Create an explainable audit of what the offline trainer actually learned."""
+    feature_groups = {
+        "typography": ("font_name", "font_size", "title_size", "heading_size"),
+        "colors": ("accent", "body_color", "title_color", "heading_color"),
+        "spacing": ("space_after", "line_spacing", "margin"),
+        "tables": ("table_fill", "table_border", "table_font_size"),
+        "structure": ("structure",),
+    }
+    coverage = {}
+    for group, fields in feature_groups.items():
+        covered = sum(1 for sample in samples if any(
+            sample.get(field) not in (None, "", [], {}) for field in fields
+        ))
+        coverage[group] = {"samples": covered, "ratio": round(covered / max(1, len(samples)), 3)}
+    diagnostics = []
+    for sample in samples:
+        structure = sample.get("structure", {})
+        diagnostics.append({
+            "source": sample.get("source", ""),
+            "source_type": sample.get("source_type", "unknown"),
+            "document_type": sample.get("document_type", "مستند عام"),
+            "paragraph_count": int(structure.get("paragraph_count", sample.get("paragraph_count", 0)) or 0),
+            "table_count": int(structure.get("table_count", sample.get("table_count", 0)) or 0),
+            "heading_count": int(structure.get("heading_count", 0) or 0),
+            "image_count": int(structure.get("image_count", 0) or 0),
+            "text_length": int(structure.get("text_length", 0) or 0),
+        })
+    source_types = dict(Counter(item.get("source_type", "unknown") for item in samples))
+    return {
+        "version": 1, "files_total": int(total_files),
+        "files_accepted": len(samples), "files_rejected": len(errors),
+        "source_types": source_types, "mixed_sources": len(source_types) > 1,
+        "feature_coverage": coverage, "samples": diagnostics,
+        "rejected_files": list(errors),
+        "notes": [
+            "التقرير يوضح الخصائص التي استخرجها المحلل، ولا يعني تطابقًا بصريًا كاملًا.",
+            "قد لا تظهر خصائص الصور والترويسات والخطوط الخارجية في ملف Word الناتج.",
+        ],
+    }
+
+
 def train_style_profile(paths, name, library_path=None, document_type=None, progress_callback=None):
     paths = [Path(p) for p in paths]
     if not paths:
@@ -476,8 +517,7 @@ def train_style_profile(paths, name, library_path=None, document_type=None, prog
         try:
             samples.append(extract_style_sample(path))
         except Exception as exc:
-            errors.append(f"{path.name}: {exc}")
-        if progress_callback is not None:
+            errors.append(f"{path.name}: {exc}")        if progress_callback is not None:
             progress_callback(index, len(paths), path.name, len(samples), len(errors))
     if not samples:
         raise ValueError("لم يتم تحليل أي نموذج صالح.\n" + "\n".join(errors))
@@ -539,7 +579,8 @@ def train_style_profile(paths, name, library_path=None, document_type=None, prog
         "samples": samples,
         "semantic_text_samples_retained": semantic_text_sample_count,
         "semantic_text_samples_per_category_limit": semantic_limit,
-        "training_method": "statistical_style_imitation"
+        "training_method": "statistical_style_imitation",
+        "training_report": _build_training_report(samples, errors, len(paths))
     }
 
     if progress_callback is not None:
