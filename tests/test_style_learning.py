@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 from docx import Document
 from docx.shared import Pt, RGBColor
+from docx.enum.text import WD_BREAK
 
 from style_learning import train_style_profile, get_learned_profile, load_style_library, extract_style_sample, _structure_distance
 from smart_engine import format_smart_document
@@ -124,7 +125,7 @@ class StyleLearningTests(unittest.TestCase):
             doc.add_table(rows=2, cols=3)
             doc.sections[0].header.paragraphs[0].text = "ترويسة تجريبية"
             doc.sections[0].footer.paragraphs[0].text = "تذييل تجريبي"
-            doc.add_paragraph().add_run().add_break(7)
+            doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
             doc.save(path)
             layout = extract_style_sample(path)["structure"]
             self.assertEqual(layout["table_shapes"], ["2x3"])
