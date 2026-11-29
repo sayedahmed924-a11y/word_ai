@@ -98,7 +98,7 @@ def _shade(cell, fill):
     shd.set(qn("w:fill"), fill)
 
 
-def _borders(cell):
+def _borders(cell, color="C6D2DC"):
     tcpr = cell._tc.get_or_add_tcPr()
     borders = tcpr.first_child_found_in("w:tcBorders")
     if borders is None:
@@ -112,7 +112,7 @@ def _borders(cell):
             borders.append(el)
         el.set(qn("w:val"), "single")
         el.set(qn("w:sz"), "5")
-        el.set(qn("w:color"), "C6D2DC")
+        el.set(qn("w:color"), str(color).lstrip("#").upper())
 
 
 def _clean(text):
