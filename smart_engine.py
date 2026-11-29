@@ -721,6 +721,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         "style_recommendation": style_recommendation,
         "recommendation_confidence": profile.get("recommendation_confidence"),
         "recommendation_ranked": profile.get("recommendation_ranked", []),
+        "profile_feedback": None,
         "content_verified": False,
         "converted_paragraphs": 0,
         "warnings": [],
@@ -827,7 +828,10 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     )
     # Assess the candidate in memory before writing the final DOCX.
     from quality_assessment import evaluate_format_quality
+    from feedback_learning import get_profile_feedback_summary
     stats["quality_report"] = evaluate_format_quality(doc, profile, rtl=rtl)
+    stats["profile_feedback"] = get_profile_feedback_summary(profile.get("label", style_profile))
+    stats["quality_report"]["feedback_summary"] = stats["profile_feedback"]
     if stats["quality_report"]["score"] < 75:
         stats["warnings"].append(
             "تقييم جودة التنسيق أقل من 75/100؛ راجع توصيات الجودة قبل اعتماد الملف."
