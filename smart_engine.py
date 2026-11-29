@@ -667,6 +667,37 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             tiny_color_selected = True
         else:
             style_profile = "auto"
+    style_recommendation = None
+    if style_profile == "auto":
+        try:
+            from style_learning import load_style_library
+            from style_recommender import get_recommended_profile
+            library = load_style_library(style_library_path)
+            style_recommendation, recommended = get_recommended_profile(
+                doc, library, document_type=kind, top_k=3,
+                library_path=style_library_path
+            )
+            if recommended:
+                style_profile = "learned:" + style_recommendation["selected_profile"]
+            else:
+                style_profile = {
+                    "محضر اجتماع": "minutes",
+                    "كشف بيانات": "data",
+                    "مستند مالي": "data",
+                    "تقرير إداري": "report",
+                }.get(kind, "official")
+        except Exception as exc:
+            style_recommendation = {
+                "selected_profile": None, "confidence": 0.0,
+                "needs_review": True, "ranked": [],
+                "reason": "تعذر تشغيل محرك توصية الأنماط: " + str(exc),
+            }
+            style_profile = {
+                "محضر اجتماع": "minutes",
+                "كشف بيانات": "data",
+                "مستند مالي": "data",
+                "تقرير إداري": "report",
+            }.get(kind, "official")
     if style_profile.startswith("learned:"):
         from style_learning import load_style_library
         from semantic_learning import predict_classifier
@@ -704,6 +735,8 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         if style_profile not in STYLE_PROFILES:
             raise ValueError("قالب التنسيق المحدد غير معروف.")
         profile = STYLE_PROFILES[style_profile]
+    from feedback_learning import apply_learned_style_preferences, build_style_snapshot
+    profile, preference_report = apply_learned_style_preferences(profile)
     stats = {
         "paragraphs": len(doc.paragraphs),
         "headings": 0,
@@ -824,7 +857,13 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     )
     # Assess the candidate in memory before writing the final DOCX.
     from quality_assessment import evaluate_format_quality
+    from feedback_learning import get_profile_feedback_summary
     stats["quality_report"] = evaluate_format_quality(doc, profile, rtl=rtl)
+    stats["quality_report"]["learned_preferences"] = preference_report
+    feedback_profile_key = style_profile.split(":", 1)[1] if style_profile.startswith("learned:") else style_profile
+    stats["feedback_profile_key"] = feedback_profile_key
+    stats["profile_feedback"] = get_profile_feedback_summary(feedback_profile_key)
+    stats["quality_report"]["feedback_summary"] = stats["profile_feedback"]
     if stats["quality_report"]["score"] < 75:
         stats["warnings"].append(
             "تقييم جودة التنسيق أقل من 75/100؛ راجع توصيات الجودة قبل اعتماد الملف."
