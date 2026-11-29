@@ -569,6 +569,8 @@ def _build_training_report(samples, errors, total_files):
             "heading_count": int(structure.get("heading_count", 0) or 0),
             "image_count": int(structure.get("image_count", 0) or 0),
             "text_length": int(structure.get("text_length", 0) or 0),
+            "css_rules_applied": int(sample.get("css_rules_applied", 0) or 0),
+            "styled_elements_detected": int(sample.get("styled_elements_detected", 0) or 0),
         })
     source_types = dict(Counter(item.get("source_type", "unknown") for item in samples))
     return {
