@@ -779,7 +779,8 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             paragraph.alignment = {"center": WD_ALIGN_PARAGRAPH.CENTER, "left": WD_ALIGN_PARAGRAPH.LEFT,
                                    "justify": WD_ALIGN_PARAGRAPH.JUSTIFY}.get(align, WD_ALIGN_PARAGRAPH.RIGHT)
             for run in paragraph.runs:
-                _font(run, profile["font_size"], font_name=profile.get("font_name", "Arial"))
+                _font(run, profile["font_size"], color=tuple(profile.get("body_color", (38,50,56))),
+                      font_name=profile.get("font_name", "Arial"))
 
     if convert_to_tables:
         stats["converted_paragraphs"] = convert_labeled_blocks(doc, rtl=rtl, profile=profile)
