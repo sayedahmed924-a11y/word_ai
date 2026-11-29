@@ -65,6 +65,54 @@ class StyleLearningTests(unittest.TestCase):
             self.assertEqual(result.paragraphs[0].runs[0].font.size.pt, 20)
 
 
+    def test_learns_profile_from_html_css_examples(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            html = root / "sample.html"
+            html.write_text("""<!doctype html>
+<html lang="ar" dir="rtl"><head><style>
+body { font-family: Tahoma, sans-serif; font-size: 16px; line-height: 1.6; margin: 2cm; }
+h1 { font-size: 24pt; color: #145078; }
+h2 { font-size: 18pt; color: rgb(20, 80, 120); }
+p { margin-bottom: 8pt; }
+table { border-collapse: collapse; }
+th { background-color: #DCEAF5; font-size: 12pt; }
+</style></head><body>
+<h1>عنوان التقرير</h1><h2>عنوان فرعي</h2>
+<p>نص تجريبي باللغة العربية.</p>
+<table><tr><th>الاسم</th></tr></table>
+</body></html>""", encoding="utf-8")
+            profile = train_style_profile([html], "HTML شؤون الطلاب", root / "styles.json")
+            self.assertEqual(profile["sample_count"], 1)
+            self.assertEqual(profile["source_types"], {"HTML": 1})
+            self.assertEqual(profile["font_name"], "Tahoma")
+            self.assertEqual(profile["title_size"], 24)
+            self.assertEqual(profile["heading_size"], 18)
+            self.assertEqual(profile["font_size"], 12)
+            self.assertEqual(profile["line_spacing"], 1.6)
+            self.assertEqual(profile["accent"], [20, 80, 120])
+            self.assertEqual(profile["table_fill"], "DCEAF5")
+
+    def test_html_training_reads_local_linked_stylesheet(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "style.css").write_text(
+                "body {font-family: Tahoma; font-size: 14pt;} "
+                "h1 {font-size: 22pt; color: #123456;}",
+                encoding="utf-8"
+            )
+            html = root / "linked.html"
+            html.write_text(
+                '<html><head><link rel="stylesheet" href="style.css"></head>'
+                '<body><h1>عنوان</h1><p>نص</p></body></html>',
+                encoding="utf-8"
+            )
+            profile = train_style_profile([html], "HTML linked", root / "styles.json")
+            self.assertEqual(profile["font_name"], "Tahoma")
+            self.assertEqual(profile["title_size"], 22)
+            self.assertEqual(profile["accent"], [18, 52, 86])
+
+
 
 if __name__ == "__main__":
     unittest.main()

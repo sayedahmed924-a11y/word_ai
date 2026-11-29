@@ -173,7 +173,7 @@ class MainWindow(QMainWindow):
         self.rebuild_btn = QPushButton("مراجعة وإعادة بناء المستند")
         self.rebuild_btn.setEnabled(False)
         self.rebuild_btn.clicked.connect(self.review_and_rebuild)
-        self.train_btn = QPushButton("تدريب من نماذج Word")
+        self.train_btn = QPushButton("تدريب من نماذج Word / HTML")
         self.train_btn.clicked.connect(self.train_from_examples)
         buttons.addWidget(self.train_btn)
         buttons.addWidget(self.run_btn)
@@ -223,7 +223,8 @@ class MainWindow(QMainWindow):
     def train_from_examples(self):
         from PySide6.QtWidgets import QInputDialog
         paths, _ = QFileDialog.getOpenFileNames(
-            self, "اختر نماذج Word المنسقة للتدريب", "", "Word Documents (*.docx)"
+            self, "اختر نماذج Word أو HTML المنسقة للتدريب", "",
+            "نماذج المستندات (*.docx *.html *.htm);;Word (*.docx);;HTML (*.html *.htm);;All Files (*)"
         )
         if not paths:
             return
@@ -246,6 +247,7 @@ class MainWindow(QMainWindow):
                 "-------------------------\n"
                 f"اسم الأسلوب: {profile['label']}\n"
                 f"عدد النماذج المقبولة: {profile['sample_count']}\n"
+                f"مصادر التدريب: {profile.get('source_types', {})}\n"
                 f"الخط: {profile['font_name']}\n"
                 f"حجم النص: {profile['font_size']}\n"
                 f"حجم العنوان: {profile['title_size']}\n"
