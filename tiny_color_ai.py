@@ -308,7 +308,7 @@ def learn_from_html(paths, name, document_type="مستند عام", db_path=None
         raise ValueError("لم يتم استخراج أي قالب صالح. " + "; ".join(errors))
     merged = dict(DEFAULT_PROFILE)
     numeric = ("font_size", "title_size", "heading_size", "table_font_size",
-               "space_after", "line_spacing")
+               "space_after", "line_spacing", "margin")
     for key in numeric:
         merged[key] = _median([float(s[key]) for s in samples], merged[key])
     for key in ("font_name", "accent", "title_color", "heading_color", "body_color",
