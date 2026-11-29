@@ -14,7 +14,7 @@ try:
     from PySide6.QtWidgets import (
         QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
         QLabel, QPushButton, QFileDialog, QLineEdit, QTextEdit, QProgressBar,
-        QMessageBox, QGroupBox, QCheckBox, QComboBox
+        QMessageBox, QGroupBox, QCheckBox, QComboBox, QProgressDialog
     )
     from PySide6.QtCore import Qt
 except ImportError:
@@ -164,6 +164,8 @@ class MainWindow(QMainWindow):
         self.open_html_btn = QPushButton("فتح نسخة HTML المنسقة")
         self.open_html_btn.setEnabled(False)
         self.open_html_btn.clicked.connect(self.open_html_output)
+        self.import_html_btn = QPushButton("استيراد HTML إلى Word")
+        self.import_html_btn.clicked.connect(self.import_html_document)
         self.analyze_btn = QPushButton("تحليل البيانات واقتراح جدول")
         self.analyze_btn.setEnabled(False)
         self.analyze_btn.clicked.connect(self.analyze_structure)
@@ -187,6 +189,7 @@ class MainWindow(QMainWindow):
         buttons.addWidget(self.preview_before_btn)
         buttons.addWidget(self.preview_after_btn)
         buttons.addWidget(self.open_html_btn)
+        buttons.addWidget(self.import_html_btn)
         buttons.addWidget(self.analyze_btn)
         buttons.addWidget(self.suggestion_btn)
         buttons.addWidget(self.export_csv_btn)
@@ -266,11 +269,35 @@ class MainWindow(QMainWindow):
         if not category_ok:
             return
         document_type = None if category == "تحديد تلقائي" else category
+        progress_dialog = None
         try:
             from style_learning import train_style_profile
-            self.status.setText(f"جارٍ تحليل {len(paths)} نموذج وتدريب الشبكتين العصبيتين...")
-            QApplication.processEvents()
-            profile = train_style_profile(paths, name.strip(), document_type=document_type)
+            self.status.setText(f"جارٍ تجهيز {len(paths)} نموذج للتدريب...")
+            progress_dialog = QProgressDialog(
+                "جارٍ بدء تحليل النماذج...", "إلغاء التدريب", 0, len(paths), self
+            )
+            progress_dialog.setWindowTitle("تدريب مكتبة التنسيقات")
+            progress_dialog.setWindowModality(Qt.WindowModal)
+            progress_dialog.setMinimumDuration(0)
+            progress_dialog.setValue(0)
+
+            def report_training_progress(done, total, current_name, accepted, errors):
+                progress_dialog.setMaximum(max(1, total))
+                progress_dialog.setValue(done)
+                progress_dialog.setLabelText(
+                    f"الملف: {current_name}\n"
+                    f"تمت معالجة: {done} من {total}\n"
+                    f"النماذج المقبولة: {accepted} | المتعذرة: {errors}"
+                )
+                QApplication.processEvents()
+                if progress_dialog.wasCanceled():
+                    raise RuntimeError("تم إلغاء التدريب بناءً على طلب المستخدم.")
+
+            profile = train_style_profile(
+                paths, name.strip(), document_type=document_type,
+                progress_callback=report_training_progress
+            )
+            progress_dialog.close()
             self.refresh_learned_profiles()
             index = self.profile.findData("learned:" + name.strip())
             if index >= 0:
@@ -296,6 +323,8 @@ class MainWindow(QMainWindow):
                 f"حالة التصنيف الدلالي: {'تم التدريب' if profile.get('semantic_training', {}).get('available') else 'ينتظر عينات مصنفة كافية'}\n"
                 f"فئات التصنيف: {profile.get('semantic_training', {}).get('labels', [])}\n"
                 f"عينات التصنيف: {profile.get('semantic_training', {}).get('sample_count', 0)}\n"
+                f"عينات النص المحتفظ بها للتعلم الدلالي: {profile.get('semantic_text_samples_retained', 0)}\n"
+                f"حد الاحتفاظ لكل فئة: {profile.get('semantic_text_samples_per_category_limit', 64)}\n"
                 f"خطأ التصنيف: {profile.get('semantic_training', {}).get('loss', 'غير متاح')}\n"
                 f"عينات الاختبار المنفصلة: {profile.get('semantic_training', {}).get('validation_count', 0)}\n"
                 f"دقة الاختبار المنفصل: {profile.get('semantic_training', {}).get('validation_accuracy', 'غير متاحة')}\n\n"
@@ -307,8 +336,48 @@ class MainWindow(QMainWindow):
                 f"تم تحليل {profile['sample_count']} نموذج وحفظ الأسلوب: {profile['label']}"
             )
         except Exception as exc:
+            if progress_dialog is not None:
+                progress_dialog.close()
             QMessageBox.critical(self, "تعذر التدريب", str(exc))
             self.status.setText("تعذر إنشاء أسلوب من النماذج المحددة.")
+
+    def import_html_document(self):
+        html_path, _ = QFileDialog.getOpenFileName(
+            self, "اختيار ملف HTML لاستيراده إلى Word", "",
+            "HTML Documents (*.html *.htm)"
+        )
+        if not html_path:
+            return
+        try:
+            self.progress.setValue(15)
+            self.status.setText("جارٍ قراءة HTML وتحويل العناوين والقوائم والجداول...")
+            QApplication.processEvents()
+            source = Path(html_path)
+            out_dir = source.parent / "WordAI_Output"
+            out_dir.mkdir(exist_ok=True)
+            destination = out_dir / (source.stem + "_from_html.docx")
+            counter = 2
+            while destination.exists():
+                destination = out_dir / (source.stem + f"_from_html_{counter}.docx")
+                counter += 1
+            from html_pipeline import import_styled_html_to_docx
+            result = import_styled_html_to_docx(source, destination, rtl=True)
+            self.progress.setValue(100)
+            self.status.setText(f"تم استيراد HTML إلى Word: {destination}")
+            self.report.setPlainText(
+                "نتيجة استيراد HTML إلى Word\n"
+                "-------------------------\n"
+                f"الفقرات والعناوين: {result['paragraphs']}\n"
+                f"القوائم: {result['list_items']}\n"
+                f"الجداول: {result['tables']}\n"
+                f"ملف Word الناتج: {destination}\n\n"
+                + ("\n".join(result["warnings"]) if result["warnings"] else "تم الاستيراد دون تحذيرات.")
+            )
+            QMessageBox.information(self, "اكتمل الاستيراد", f"تم إنشاء ملف Word:\n{destination}")
+        except Exception as exc:
+            self.progress.setValue(0)
+            self.status.setText("تعذر استيراد ملف HTML.")
+            QMessageBox.critical(self, "خطأ استيراد HTML", str(exc))
 
     def choose_file(self):
         path, _ = QFileDialog.getOpenFileName(self, "اختيار مستند Word", "", "Word Documents (*.docx)")

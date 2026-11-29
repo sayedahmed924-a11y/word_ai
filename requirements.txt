@@ -2,3 +2,4 @@ PySide6>=6.6,<7
 python-docx>=1.1,<2
 # Optional local language model runtime (advanced setup):
 # llama-cpp-python
+Pillow>=10,<13

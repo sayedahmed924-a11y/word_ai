@@ -354,7 +354,7 @@ def load_style_library(library_path=None):
         return {}
 
 
-def train_style_profile(paths, name, library_path=None, document_type=None):
+def train_style_profile(paths, name, library_path=None, document_type=None, progress_callback=None):
     paths = [Path(p) for p in paths]
     if not paths:
         raise ValueError("اختر نموذج Word أو HTML واحدًا على الأقل.")
@@ -362,11 +362,13 @@ def train_style_profile(paths, name, library_path=None, document_type=None):
     if not name:
         raise ValueError("اكتب اسمًا للأسلوب التدريبي.")
     samples, errors = [], []
-    for path in paths:
+    for index, path in enumerate(paths, start=1):
         try:
             samples.append(extract_style_sample(path))
         except Exception as exc:
             errors.append(f"{path.name}: {exc}")
+        if progress_callback is not None:
+            progress_callback(index, len(paths), path.name, len(samples), len(errors))
     if not samples:
         raise ValueError("لم يتم تحليل أي نموذج صالح.\n" + "\n".join(errors))
     if document_type:
@@ -383,6 +385,23 @@ def train_style_profile(paths, name, library_path=None, document_type=None):
     previous = existing_library.get(name, {})
     previous_samples = previous.get("samples", []) if isinstance(previous, dict) else []
     samples = list(previous_samples) + samples
+
+    # Keep every visual example for style statistics, but bound retained text
+    # examples per category so very large HTML libraries remain practical on 4GB RAM.
+    from collections import defaultdict
+    text_indices = defaultdict(list)
+    for index, sample in enumerate(samples):
+        if sample.get("training_text", "").strip():
+            text_indices[sample.get("document_type", "مستند عام")].append(index)
+    semantic_limit = 64
+    retained_text_indices = {
+        index for indices in text_indices.values()
+        for index in indices[-semantic_limit:]
+    }
+    for index, sample in enumerate(samples):
+        if index not in retained_text_indices:
+            sample["training_text"] = ""
+    semantic_text_sample_count = len(retained_text_indices)
 
     profile = {
         "label": name,
@@ -408,8 +427,13 @@ def train_style_profile(paths, name, library_path=None, document_type=None):
         "document_types": dict(Counter(s["document_type"] for s in samples)),
         "sources": [s["source"] for s in samples],
         "samples": samples,
+        "semantic_text_samples_retained": semantic_text_sample_count,
+        "semantic_text_samples_per_category_limit": semantic_limit,
         "training_method": "statistical_style_imitation"
     }
+
+    if progress_callback is not None:
+        progress_callback(len(paths), len(paths), "جارٍ تدريب الشبكات العصبية وحفظ المكتبة", len(samples), len(errors))
 
     # Train a compact deep denoising autoencoder on a bounded, representative subset.
     from neural_style import train_neural_style

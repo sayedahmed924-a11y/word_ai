@@ -33,6 +33,29 @@ class StyleLearningTests(unittest.TestCase):
             self.assertEqual(applied["font_size"], 13)
             self.assertEqual(applied["accent"], (20, 80, 120))
 
+    def test_training_reports_batch_progress_and_text_retention(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            examples = []
+            for index in range(2):
+                path = root / f"progress_{index}.html"
+                path.write_text(
+                    f"<html><head><style>body{{font-family:Arial}} h1{{font-size:{20+index}pt;color:#145078}}</style></head>"
+                    f"<body><h1>عنوان التقرير {index}</h1><p>نص تدريبي كافٍ لتصنيف نوع التقرير الإداري.</p></body></html>",
+                    encoding="utf-8"
+                )
+                examples.append(path)
+            events = []
+            profile = train_style_profile(
+                examples, "تدريب مع تقدم", root / "progress.json",
+                document_type="تقرير إداري",
+                progress_callback=lambda *args: events.append(args)
+            )
+            self.assertEqual(events[0][0:2], (1, 2))
+            self.assertEqual(events[1][0:2], (2, 2))
+            self.assertIn("تدريب الشبكات العصبية", events[-1][2])
+            self.assertEqual(profile["semantic_text_samples_retained"], 2)
+
     def test_rejects_empty_training_set(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(ValueError):
