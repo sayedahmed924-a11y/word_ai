@@ -52,9 +52,7 @@ def evaluate_format_quality(document, profile, rtl=True):
             default=0
         )
         expected_title = float(profile.get("title_size", 18))
-        title_ok = bool(title.text.strip()) and (
-            title_size == 0 or title_size >= expected_title * 0.85
-        )
+        title_ok = bool(title.text.strip()) and title_size >= expected_title * 0.85
         checks.append(("العنوان الرئيسي", 1.0 if title_ok else 0.35, 10.0))
         if not title_ok:
             recommendations.append({
