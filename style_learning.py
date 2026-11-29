@@ -429,7 +429,7 @@ def train_style_profile(paths, name, library_path=None, document_type=None):
     from semantic_learning import train_classifier
     semantic = train_classifier(samples, epochs=20)
     profile["semantic_training"] = {
-        key: semantic.get(key) for key in ("available", "algorithm", "features", "hidden", "labels", "epochs", "sample_count", "validation_count", "validation_accuracy", "loss", "reason")
+        key: semantic.get(key) for key in ("available", "algorithm", "features", "hidden", "labels", "epochs", "sample_count", "validation_count", "validation_accuracy", "confusion_matrix", "per_class_metrics", "loss", "reason")
         if key in semantic
     }
     profile["semantic_model"] = semantic.get("model")
