@@ -99,6 +99,34 @@ th { background-color: #DCEAF5; font-size: 12pt; }
             self.assertEqual(profile["accent"], [20, 80, 120])
             self.assertEqual(profile["table_fill"], "DCEAF5")
 
+    def test_deep_neural_autoencoder_trains_and_persists_weights(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            library = root / "styles.json"
+            examples = []
+            for index in range(4):
+                html = root / f"neural_{index}.html"
+                html.write_text(
+                    "<html><head><style>"
+                    f"body{{font-family:Tahoma;font-size:{12 + index}pt;line-height:1.4;margin:2cm;color:#263238}}"
+                    f"h1{{font-size:{22 + index}pt;color:#145078;text-align:center}}"
+                    "h2{font-size:16pt;color:#145078} table{border:1px solid #C6D2DC}"
+                    "th{background-color:#DCEAF5}"
+                    "</style></head><body><h1>عنوان</h1><h2>قسم</h2><p>نص تجريبي</p></body></html>",
+                    encoding="utf-8"
+                )
+                examples.append(html)
+            profile = train_style_profile(examples, "شبكة عصبية", library)
+            self.assertTrue(profile["neural_training"]["available"])
+            self.assertEqual(profile["neural_training"]["algorithm"], "deep_denoising_autoencoder")
+            self.assertEqual(profile["neural_training"]["sample_count"], 4)
+            self.assertEqual(profile["neural_training"]["epochs"], 25)
+            saved = load_style_library(library)["شبكة عصبية"]
+            self.assertIsNotNone(saved["neural_model"])
+            self.assertEqual(saved["neural_model"]["features"], 45)
+            applied = get_learned_profile("شبكة عصبية", library)
+            self.assertIn("neural_training", applied)
+
     def test_html_training_reads_local_linked_stylesheet(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
