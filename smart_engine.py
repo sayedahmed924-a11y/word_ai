@@ -631,7 +631,7 @@ def render_docx_preview(path, title="معاينة المستند"):
     parts.append("</body></html>")
     return "".join(parts)
 
-def format_smart_document(source, destination, rtl=True, format_tables=True, convert_to_tables=False, style_profile="auto", style_library_path=None):
+def format_smart_document(source, destination, rtl=True, format_tables=True, convert_to_tables=False, style_profile="auto", style_library_path=None, tiny_color_db_path=None):
     source = Path(source)
     destination = Path(destination)
     if source.suffix.lower() != ".docx":
@@ -647,7 +647,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     if style_profile == "tiny-ai":
         try:
             from tiny_color_ai import select_style_profile
-            tiny_profile = select_style_profile(kind, db_path=style_library_path)
+            tiny_profile = select_style_profile(kind, db_path=tiny_color_db_path)
         except Exception:
             tiny_profile = None
         if tiny_profile:
