@@ -66,8 +66,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: WordAIFormatter-Windows-x64
-          path: |
-            dist/WordAIFormatter.exe
-            WordAIFormatter-Windows-x64.zip
+          path: WordAIFormatter-Windows-x64.zip
           if-no-files-found: error
           retention-days: 30
