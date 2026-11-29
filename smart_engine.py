@@ -712,6 +712,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         "document_type": kind,
         "semantic_prediction": semantic_prediction,
         "style_profile": profile["label"],
+        "tiny_color_profile_id": profile.get("tiny_color_profile_id"),
         "matched_example": profile.get("matched_example"),
         "structure_match_score": profile.get("structure_match_score"),
         "content_verified": False,
