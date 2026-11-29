@@ -242,6 +242,26 @@ class SmartEngineTests(unittest.TestCase):
             self.assertEqual(result["records"][1]["fields"]["اسم الطالب"], "سارة")
 
 
+    def test_format_result_exposes_safe_style_snapshot_for_feedback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "feedback-source.docx"
+            output = Path(tmp) / "feedback-output.docx"
+            doc = Document()
+            doc.add_paragraph("تقرير تجريبي")
+            doc.add_paragraph("هذا نص كاف لاختبار إخراج لقطة التنسيق.")
+            doc.save(source)
+
+            result = format_smart_document(source, output, style_profile="official")
+
+            snapshot = result["feedback_style_snapshot"]
+            self.assertIn("typography", snapshot)
+            self.assertIn("font_name", snapshot["typography"])
+            self.assertIn("colors", snapshot)
+            self.assertIn("accent", snapshot["colors"])
+            self.assertIn("learned_preferences", result)
+            self.assertTrue(output.exists())
+
+
 
 if __name__ == "__main__":
     unittest.main()
