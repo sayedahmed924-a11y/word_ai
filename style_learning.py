@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import statistics
+from datetime import datetime
 from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
@@ -559,6 +560,13 @@ def train_style_profile(paths, name, library_path=None, document_type=None, prog
     profile["neural_model"] = neural.get("model")
     profile["neural_profile"] = neural.get("neural_profile")
 
+    # Train a tiny structure-to-format predictor (8 inputs -> 6 -> 7 numeric style values).
+    from tiny_format_ai import train_tiny_format_ai, model_summary as tiny_ai_summary
+    tiny_ai = train_tiny_format_ai(samples, epochs=160)
+    profile["tiny_format_ai"] = tiny_ai.get("model")
+    profile["tiny_format_ai_training"] = tiny_ai_summary(tiny_ai)
+    profile["trained_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+
     # Train semantic model only from explicitly/heuristically labeled text examples.
     from semantic_learning import train_classifier
     semantic = train_classifier(samples, epochs=20)
@@ -718,6 +726,21 @@ def get_learned_profile(name, library_path=None, document_type=None, document=No
                     if key in selected_sample:
                         item[key] = selected_sample[key]
         # Keep the library name stable; the predicted category is reported separately.
+    # Let the tiny neural model make a bounded numeric-style suggestion from
+    # the current document structure. It only nudges numeric values by 15%;
+    # nearest-example matching and the learned profile remain the main source.
+    format_ai_prediction = None
+    if document is not None and item.get("tiny_format_ai"):
+        from tiny_format_ai import predict_tiny_format_ai
+        format_ai_prediction = predict_tiny_format_ai(
+            item.get("tiny_format_ai"), _document_structure(document)
+        )
+        if format_ai_prediction:
+            for key, predicted in format_ai_prediction.items():
+                current = item.get(key, predicted)
+                if isinstance(current, (int, float)):
+                    item[key] = round(float(current) * 0.85 + float(predicted) * 0.15, 2)
+
     neural = (item.get("neural_profile")
               if not document_type and item.get("neural_training", {}).get("available")
               else None)
@@ -751,6 +774,13 @@ def get_learned_profile(name, library_path=None, document_type=None, document=No
         "title_align": learned("title_align", "center", 0.5),
         "heading_align": learned("heading_align", "right", 0.5),
         "paragraph_align": learned("paragraph_align", "right", 0.5),
+        "format_ai": {
+            "available": bool(item.get("tiny_format_ai")),
+            "algorithm": item.get("tiny_format_ai_training", {}).get("algorithm", "tiny_mlp_8_6_7"),
+            "sample_count": item.get("tiny_format_ai_training", {}).get("sample_count", 0),
+            "applied": bool(format_ai_prediction),
+            "influence": 0.15 if format_ai_prediction else 0.0,
+        },
         "neural_training": item.get("neural_training", {"available": False}),
         "semantic_training": item.get("semantic_training", {"available": False}),
         "semantic_model": item.get("semantic_model"),

@@ -182,8 +182,11 @@ class MainWindow(QMainWindow):
         self.train_btn.clicked.connect(self.train_from_examples)
         self.train_folder_btn = QPushButton("تدريب من مجلد HTML كامل")
         self.train_folder_btn.clicked.connect(self.train_from_html_folder)
+        self.ai_dashboard_btn = QPushButton("لوحة الذكاء الاصطناعي")
+        self.ai_dashboard_btn.clicked.connect(self.show_ai_dashboard)
         buttons.addWidget(self.train_btn)
         buttons.addWidget(self.train_folder_btn)
+        buttons.addWidget(self.ai_dashboard_btn)
         buttons.addWidget(self.run_btn)
         buttons.addWidget(self.open_btn)
         buttons.addWidget(self.preview_before_btn)
@@ -231,6 +234,75 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             self.status.setText(f"تعذر تحميل مكتبة الأنماط: {exc}")
 
+
+    def show_ai_dashboard(self):
+        from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout
+        from ai_dashboard import build_dashboard_summary
+        from style_learning import load_style_library
+        dialog = QDialog(self)
+        dialog.setWindowTitle("لوحة الذكاء الاصطناعي")
+        dialog.resize(650, 560)
+        layout = QVBoxLayout(dialog)
+        view = QTextEdit()
+        view.setReadOnly(True)
+        def refresh_report():
+            summary = build_dashboard_summary(load_style_library())
+            lines = [
+                "لوحة متابعة الذكاء الاصطناعي الصغير",
+                "================================",
+                f"عدد أساليب التنسيق: {summary['profile_count']}",
+                f"إجمالي النماذج: {summary['total_examples']}",
+                f"الأساليب ذات الشبكة المدربة: {summary['trained_profiles']}",
+                ""
+            ]
+            for item in summary["profiles"]:
+                lines.extend([
+                    f"الأسلوب: {item['name']}",
+                    f"النماذج المحفوظة: {item['example_count']}",
+                    f"حالة الشبكة: {item['status']}",
+                    f"عينات الشبكة: {item['neural_samples']}",
+                    f"خطأ التدريب MSE: {item['loss']}",
+                    f"دقة التصنيف الدلالي: {item['semantic_accuracy']}",
+                    f"آخر تدريب: {item['trained_at']}", ""
+                ])
+            lines.extend([
+                "ملاحظة: خطأ MSE ليس نسبة دقة. الشبكة الصغيرة تتوقع قيم التنسيق، لذلك لا نحسب لها دقة تصنيف.",
+                "يلزم 4 نماذج صالحة على الأقل لتدريبها."
+            ])
+            view.setPlainText("\n".join(lines))
+        refresh_report()
+        layout.addWidget(view, 1)
+        actions = QHBoxLayout()
+        refresh = QPushButton("تحديث")
+        refresh.clicked.connect(refresh_report)
+        add = QPushButton("إضافة HTML وإعادة التدريب")
+        add.clicked.connect(lambda: (dialog.accept(), self.add_examples_to_existing_profile()))
+        close = QPushButton("إغلاق")
+        close.clicked.connect(dialog.accept)
+        actions.addWidget(refresh)
+        actions.addWidget(add)
+        actions.addWidget(close)
+        layout.addLayout(actions)
+        dialog.exec()
+
+    def add_examples_to_existing_profile(self):
+        from PySide6.QtWidgets import QInputDialog
+        from style_learning import load_style_library
+        library = load_style_library()
+        if not library:
+            QMessageBox.information(self, "لا توجد أساليب", "درّب أسلوبًا أولًا.")
+            return
+        name, ok = QInputDialog.getItem(
+            self, "اختيار الأسلوب", "أضف النماذج إلى الأسلوب:", sorted(library), 0, False
+        )
+        if not ok:
+            return
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "اختر نماذج HTML الجديدة", "", "HTML (*.html *.htm)"
+        )
+        if paths:
+            self._run_training(paths, profile_name=name)
+
     def train_from_examples(self):
         paths, _ = QFileDialog.getOpenFileNames(
             self, "اختر نماذج Word أو HTML المنسقة للتدريب", "",
@@ -250,13 +322,16 @@ class MainWindow(QMainWindow):
             return
         self._run_training(paths)
 
-    def _run_training(self, paths):
+    def _run_training(self, paths, profile_name=None):
         from PySide6.QtWidgets import QInputDialog
-        name, accepted = QInputDialog.getText(
-            self, "اسم أسلوب التنسيق", "اكتب اسمًا للأسلوب (مثال: المكتبة العامة للتصميمات):"
-        )
-        if not accepted or not name.strip():
-            return
+        if profile_name is None:
+            name, accepted = QInputDialog.getText(
+                self, "اسم أسلوب التنسيق", "اكتب اسمًا للأسلوب (مثال: المكتبة العامة للتصميمات):"
+            )
+            if not accepted or not name.strip():
+                return
+        else:
+            name = profile_name
         categories = [
             "تحديد تلقائي", "تقرير إداري", "مستند شؤون طلاب", "محضر اجتماع",
             "كشف بيانات", "مستند مالي", "خطاب رسمي", "مستند عام"
@@ -430,6 +505,7 @@ class MainWindow(QMainWindow):
                 f"قالب التنسيق: {stats['style_profile']}\n"
                 f"أقرب نموذج تصميم: {stats.get('matched_example') or 'استخدم متوسط الفئة'}\n"
                 f"درجة تشابه بنية المستند: {stats.get('structure_match_score') if stats.get('structure_match_score') is not None else 'غير متاحة'}\n"
+                f"مساعد الذكاء الاصطناعي الصغير: {'تم استخدام توقعاته' if stats.get('format_ai', {}).get('applied') else 'غير مدرب أو لم تتوفر بيانات كافية'}\\n"
                 f"مقارنة النص بعد الحفظ: {'مطابق' if stats['content_verified'] else 'يحتاج مراجعة'}\n"
                 f"تقييم جودة التنسيق: {stats.get('quality_report', {}).get('score', 'غير متاح')}/100 "
                 f"({stats.get('quality_report', {}).get('label', 'غير متاح')})\n"

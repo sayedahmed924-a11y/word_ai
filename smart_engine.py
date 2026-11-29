@@ -687,6 +687,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         "style_profile": profile["label"],
         "matched_example": profile.get("matched_example"),
         "structure_match_score": profile.get("structure_match_score"),
+        "format_ai": profile.get("format_ai", {"available": False, "applied": False}),
         "content_verified": False,
         "converted_paragraphs": 0,
         "warnings": [],
@@ -791,6 +792,10 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         "تم تطبيق تنسيق محلي دون إعادة صياغة النصوص أو تغيير القيم. "
         "يجب مراجعة الملف قبل الاعتماد الرسمي."
     )
+    # Run one conservative repair pass, then assess the repaired candidate.
+    from auto_format_repair import repair_formatting_safely
+    stats["auto_repair_report"] = repair_formatting_safely(doc, profile, rtl=rtl)
+
     # Assess the candidate in memory before writing the final DOCX.
     from quality_assessment import evaluate_format_quality
     stats["quality_report"] = evaluate_format_quality(doc, profile, rtl=rtl)
