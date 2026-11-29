@@ -104,6 +104,16 @@ def _css_size(value):
     return round(number * factor, 2)
 
 
+def _line_height(value, font_size=12):
+    if not value:
+        return None
+    raw = str(value).strip().lower()
+    if re.fullmatch(r"\d+(?:\.\d+)?", raw):
+        return max(0.8, min(2.5, float(raw)))
+    points = _css_size(raw)
+    return max(0.8, min(2.5, points / max(font_size, 1))) if points else None
+
+
 def _color(value):
     if not value:
         return None
@@ -222,9 +232,9 @@ def _html_sample(path):
             if val is not None:
                 after.append(val)
         if inline.get("line-height"):
-            val = _css_size(inline["line-height"])
+            val = _line_height(inline["line-height"], size or 12)
             if val:
-                line_heights.append(max(0.8, min(2.5, val / max(size or 12, 1))))
+                line_heights.append(val)
     for selector, d in rules:
         size = _css_size(d.get("font-size"))
         if size:
@@ -249,9 +259,9 @@ def _html_sample(path):
             if val is not None and re.search(r"p\b|\.paragraph|body", selector):
                 after.append(val)
         if d.get("line-height"):
-            val = _css_size(d["line-height"])
+            val = _line_height(d["line-height"], _css_size(d.get("font-size")) or 12)
             if val:
-                line_heights.append(max(0.8, min(2.5, val / max(_css_size(d.get("font-size")) or 12, 1))))
+                line_heights.append(val)
         for key in ("margin", "padding"):
             match = re.search(r"(-?\d+(?:\.\d+)?)\s*(cm|mm|in|px|pt)", d.get(key, ""), re.I)
             if match:
