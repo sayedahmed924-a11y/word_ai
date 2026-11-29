@@ -137,6 +137,7 @@ class MainWindow(QMainWindow):
         self.profile.addItem("تقرير إداري", "report")
         self.profile.addItem("محضر اجتماع", "minutes")
         self.profile.addItem("كشف بيانات / مستند مالي", "data")
+        self.refresh_learned_profiles()
         ol.addWidget(QLabel("قالب التنسيق:"))
         ol.addWidget(self.profile)
         layout.addWidget(opts)
@@ -172,6 +173,9 @@ class MainWindow(QMainWindow):
         self.rebuild_btn = QPushButton("مراجعة وإعادة بناء المستند")
         self.rebuild_btn.setEnabled(False)
         self.rebuild_btn.clicked.connect(self.review_and_rebuild)
+        self.train_btn = QPushButton("تدريب من نماذج Word")
+        self.train_btn.clicked.connect(self.train_from_examples)
+        buttons.addWidget(self.train_btn)
         buttons.addWidget(self.run_btn)
         buttons.addWidget(self.open_btn)
         buttons.addWidget(self.preview_before_btn)
@@ -194,6 +198,71 @@ class MainWindow(QMainWindow):
         note.setWordWrap(True)
         note.setStyleSheet("color:#805b20;padding:8px")
         layout.addWidget(note)
+
+
+    def refresh_learned_profiles(self):
+        try:
+            from style_learning import load_style_library
+            current = self.profile.currentData() if hasattr(self, "profile") else None
+            library = load_style_library()
+            for index in range(self.profile.count() - 1, -1, -1):
+                if str(self.profile.itemData(index)).startswith("learned:"):
+                    self.profile.removeItem(index)
+            for name, profile in sorted(library.items()):
+                self.profile.addItem(
+                    f"أسلوب متعلم: {profile.get('label', name)} ({profile.get('sample_count', 0)} نموذج)",
+                    "learned:" + name
+                )
+            if current:
+                index = self.profile.findData(current)
+                if index >= 0:
+                    self.profile.setCurrentIndex(index)
+        except Exception as exc:
+            self.status.setText(f"تعذر تحميل مكتبة الأنماط: {exc}")
+
+    def train_from_examples(self):
+        from PySide6.QtWidgets import QInputDialog
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "اختر نماذج Word المنسقة للتدريب", "", "Word Documents (*.docx)"
+        )
+        if not paths:
+            return
+        name, accepted = QInputDialog.getText(
+            self, "اسم أسلوب التنسيق", "اكتب اسمًا للأسلوب الجديد (مثال: خطابات شؤون الطلاب):"
+        )
+        if not accepted or not name.strip():
+            return
+        try:
+            from style_learning import train_style_profile
+            self.status.setText("جارٍ تحليل نماذج Word واستخراج أنماط التنسيق...")
+            QApplication.processEvents()
+            profile = train_style_profile(paths, name.strip())
+            self.refresh_learned_profiles()
+            index = self.profile.findData("learned:" + name.strip())
+            if index >= 0:
+                self.profile.setCurrentIndex(index)
+            self.report.setPlainText(
+                "اكتمل التدريب بالأمثلة\n"
+                "-------------------------\n"
+                f"اسم الأسلوب: {profile['label']}\n"
+                f"عدد النماذج المقبولة: {profile['sample_count']}\n"
+                f"الخط: {profile['font_name']}\n"
+                f"حجم النص: {profile['font_size']}\n"
+                f"حجم العنوان: {profile['title_size']}\n"
+                f"حجم العناوين الفرعية: {profile['heading_size']}\n"
+                f"الهوامش: {profile['margin']} سم\n"
+                f"اللون الرئيسي: {profile['accent']}\n"
+                f"توزيع أنواع النماذج: {profile['document_types']}\n\n"
+                "تم حفظ الأسلوب محليًا في مكتبة Word AI. يمكنك اختياره لاحقًا من قائمة القوالب."
+            )
+            self.status.setText("تم حفظ أسلوب التنسيق المتعلم بنجاح.")
+            QMessageBox.information(
+                self, "اكتمل التدريب",
+                f"تم تحليل {profile['sample_count']} نموذج وحفظ الأسلوب: {profile['label']}"
+            )
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذر التدريب", str(exc))
+            self.status.setText("تعذر إنشاء أسلوب من النماذج المحددة.")
 
     def choose_file(self):
         path, _ = QFileDialog.getOpenFileName(self, "اختيار مستند Word", "", "Word Documents (*.docx)")
