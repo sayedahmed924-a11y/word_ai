@@ -98,7 +98,18 @@ def build_style_snapshot(profile, rtl=False):
     for category, fields in DIMENSION_FIELDS.items():
         values = {}
         for field in fields:
-            value = ("rtl" if rtl else "ltr") if field == "rtl_direction" else profile.get(field)
+            if field == "rtl_direction":
+                value = "rtl" if rtl else "ltr"
+            elif field == "font_name":
+                value = profile.get(field, "Arial")
+            elif field == "table_font_size":
+                value = profile.get(field, 10)
+            elif field in ("title_color", "heading_color"):
+                value = profile.get(field, profile.get("accent"))
+            elif field == "table_border":
+                value = profile.get(field, "C6D2DC")
+            else:
+                value = profile.get(field)
             safe = _safe_value(value)
             if safe is not None:
                 values[field] = safe
