@@ -161,6 +161,9 @@ class MainWindow(QMainWindow):
         self.preview_after_btn = QPushButton("معاينة الناتج")
         self.preview_after_btn.setEnabled(False)
         self.preview_after_btn.clicked.connect(self.preview_formatted)
+        self.open_html_btn = QPushButton("فتح نسخة HTML المنسقة")
+        self.open_html_btn.setEnabled(False)
+        self.open_html_btn.clicked.connect(self.open_html_output)
         self.analyze_btn = QPushButton("تحليل البيانات واقتراح جدول")
         self.analyze_btn.setEnabled(False)
         self.analyze_btn.clicked.connect(self.analyze_structure)
@@ -180,6 +183,7 @@ class MainWindow(QMainWindow):
         buttons.addWidget(self.open_btn)
         buttons.addWidget(self.preview_before_btn)
         buttons.addWidget(self.preview_after_btn)
+        buttons.addWidget(self.open_html_btn)
         buttons.addWidget(self.analyze_btn)
         buttons.addWidget(self.suggestion_btn)
         buttons.addWidget(self.export_csv_btn)
@@ -192,6 +196,7 @@ class MainWindow(QMainWindow):
         self.report.setPlaceholderText("سيظهر هنا ملخص المستند بعد التنسيق.")
         layout.addWidget(self.report, 1)
         self.last_output = None
+        self.last_html_output = None
         self.last_analysis = None
 
         note = QLabel("تنبيه: تحويل الفقرات إلى جداول اختياري ويعمل فقط مع مجموعات واضحة بصيغة (عنوان: قيمة). راجع الملف الناتج قبل استخدامه رسميًا.")
@@ -271,6 +276,8 @@ class MainWindow(QMainWindow):
         if path:
             self.source = path
             self.last_output = None
+            self.last_html_output = None
+            self.open_html_btn.setEnabled(False)
             self.last_analysis = None
             self.path.setText(path)
             self.run_btn.setEnabled(True)
@@ -297,7 +304,9 @@ class MainWindow(QMainWindow):
             stats = format_document(self.source, destination, self.rtl.isChecked(), self.tables.isChecked(), self.convert_tables.isChecked(), self.profile.currentData())
             self.progress.setValue(100)
             self.last_output = str(destination)
+            self.last_html_output = stats.get("html_output")
             self.preview_after_btn.setEnabled(True)
+            self.open_html_btn.setEnabled(bool(self.last_html_output and Path(self.last_html_output).exists()))
             self.status.setText(f"اكتمل التنسيق: {destination}")
             self.report.setPlainText(
                 f"نتيجة المعالجة\n"
@@ -310,7 +319,8 @@ class MainWindow(QMainWindow):
                 f"نوع المستند المتوقع: {stats['document_type']}\n"
                 f"قالب التنسيق: {stats['style_profile']}\n"
                 f"مقارنة النص بعد الحفظ: {'مطابق' if stats['content_verified'] else 'يحتاج مراجعة'}\n\n"
-                f"ملف الناتج:\n{destination}\n\n"
+                f"ملف Word الناتج:\n{destination}\n"
+                f"ملف HTML المنسق:\n{stats.get('html_output') or 'تعذر إنشاؤه'}\n\n"
                 "ملاحظات المحرك:\n" + "\n".join(stats["warnings"]) + "\n\n"
                 "لم تتم إعادة كتابة الأسماء أو الأرقام."
             )
@@ -472,6 +482,12 @@ class MainWindow(QMainWindow):
 
     def preview_formatted(self):
         self._show_preview(self.last_output, "معاينة المستند الناتج")
+
+    def open_html_output(self):
+        if self.last_html_output and Path(self.last_html_output).exists():
+            webbrowser.open(Path(self.last_html_output).resolve().as_uri())
+        else:
+            QMessageBox.warning(self, "نسخة HTML", "لم يتم إنشاء نسخة HTML لهذا المستند.")
 
     def open_output_folder(self):
         if self.source:
