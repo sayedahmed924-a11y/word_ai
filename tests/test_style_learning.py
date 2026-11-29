@@ -57,10 +57,16 @@ class StyleLearningTests(unittest.TestCase):
             source_doc.add_paragraph("هذه فقرة للاختبار.")
             source_doc.save(source)
             stats = format_smart_document(
-                source, output, style_profile="learned:نمط تجريبي"
+                source, output, style_profile="learned:نمط تجريبي",
+                style_library_path=root / "styles.json"
             )
             self.assertEqual(stats["style_profile"], "نمط تجريبي")
             self.assertTrue(stats["content_verified"])
+            self.assertTrue(Path(stats["html_output"]).exists())
+            html_text = Path(stats["html_output"]).read_text(encoding="utf-8")
+            self.assertIn("<!doctype html>", html_text.lower())
+            self.assertIn("عنوان المستند الجديد", html_text)
+            self.assertIn("font-size:", html_text)
             result = Document(output)
             self.assertEqual(result.paragraphs[0].runs[0].font.size.pt, 20)
 

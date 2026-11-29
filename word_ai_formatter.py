@@ -161,6 +161,9 @@ class MainWindow(QMainWindow):
         self.preview_after_btn = QPushButton("معاينة الناتج")
         self.preview_after_btn.setEnabled(False)
         self.preview_after_btn.clicked.connect(self.preview_formatted)
+        self.open_html_btn = QPushButton("فتح نسخة HTML المنسقة")
+        self.open_html_btn.setEnabled(False)
+        self.open_html_btn.clicked.connect(self.open_html_output)
         self.analyze_btn = QPushButton("تحليل البيانات واقتراح جدول")
         self.analyze_btn.setEnabled(False)
         self.analyze_btn.clicked.connect(self.analyze_structure)
@@ -173,13 +176,17 @@ class MainWindow(QMainWindow):
         self.rebuild_btn = QPushButton("مراجعة وإعادة بناء المستند")
         self.rebuild_btn.setEnabled(False)
         self.rebuild_btn.clicked.connect(self.review_and_rebuild)
-        self.train_btn = QPushButton("تدريب من نماذج Word / HTML")
+        self.train_btn = QPushButton("تدريب من ملفات Word / HTML")
         self.train_btn.clicked.connect(self.train_from_examples)
+        self.train_folder_btn = QPushButton("تدريب من مجلد HTML كامل")
+        self.train_folder_btn.clicked.connect(self.train_from_html_folder)
         buttons.addWidget(self.train_btn)
+        buttons.addWidget(self.train_folder_btn)
         buttons.addWidget(self.run_btn)
         buttons.addWidget(self.open_btn)
         buttons.addWidget(self.preview_before_btn)
         buttons.addWidget(self.preview_after_btn)
+        buttons.addWidget(self.open_html_btn)
         buttons.addWidget(self.analyze_btn)
         buttons.addWidget(self.suggestion_btn)
         buttons.addWidget(self.export_csv_btn)
@@ -192,6 +199,7 @@ class MainWindow(QMainWindow):
         self.report.setPlaceholderText("سيظهر هنا ملخص المستند بعد التنسيق.")
         layout.addWidget(self.report, 1)
         self.last_output = None
+        self.last_html_output = None
         self.last_analysis = None
 
         note = QLabel("تنبيه: تحويل الفقرات إلى جداول اختياري ويعمل فقط مع مجموعات واضحة بصيغة (عنوان: قيمة). راجع الملف الناتج قبل استخدامه رسميًا.")
@@ -221,21 +229,34 @@ class MainWindow(QMainWindow):
             self.status.setText(f"تعذر تحميل مكتبة الأنماط: {exc}")
 
     def train_from_examples(self):
-        from PySide6.QtWidgets import QInputDialog
         paths, _ = QFileDialog.getOpenFileNames(
             self, "اختر نماذج Word أو HTML المنسقة للتدريب", "",
             "نماذج المستندات (*.docx *.html *.htm);;Word (*.docx);;HTML (*.html *.htm);;All Files (*)"
         )
-        if not paths:
+        if paths:
+            self._run_training(paths)
+
+    def train_from_html_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, "اختر المجلد الرئيسي لنماذج HTML")
+        if not folder:
             return
+        root = Path(folder)
+        paths = sorted([str(p) for p in root.rglob("*") if p.is_file() and p.suffix.lower() in (".html", ".htm")])
+        if not paths:
+            QMessageBox.information(self, "لا توجد نماذج", "لم يتم العثور على ملفات HTML أو HTM داخل المجلد أو مجلداته الفرعية.")
+            return
+        self._run_training(paths)
+
+    def _run_training(self, paths):
+        from PySide6.QtWidgets import QInputDialog
         name, accepted = QInputDialog.getText(
-            self, "اسم أسلوب التنسيق", "اكتب اسمًا للأسلوب الجديد (مثال: خطابات شؤون الطلاب):"
+            self, "اسم أسلوب التنسيق", "اكتب اسمًا للأسلوب (مثال: المكتبة العامة للتصميمات):"
         )
         if not accepted or not name.strip():
             return
         try:
             from style_learning import train_style_profile
-            self.status.setText("جارٍ تحليل نماذج Word واستخراج أنماط التنسيق...")
+            self.status.setText(f"جارٍ تحليل {len(paths)} نموذج واستخراج خصائص التصميم...")
             QApplication.processEvents()
             profile = train_style_profile(paths, name.strip())
             self.refresh_learned_profiles()
@@ -255,7 +276,7 @@ class MainWindow(QMainWindow):
                 f"الهوامش: {profile['margin']} سم\n"
                 f"اللون الرئيسي: {profile['accent']}\n"
                 f"توزيع أنواع النماذج: {profile['document_types']}\n\n"
-                "تم حفظ الأسلوب محليًا في مكتبة Word AI. يمكنك اختياره لاحقًا من قائمة القوالب."
+                "تم حفظ الأسلوب محليًا. أضف ملفات أخرى إلى الاسم نفسه لاستكمال التعلم التراكمي."
             )
             self.status.setText("تم حفظ أسلوب التنسيق المتعلم بنجاح.")
             QMessageBox.information(
@@ -271,6 +292,8 @@ class MainWindow(QMainWindow):
         if path:
             self.source = path
             self.last_output = None
+            self.last_html_output = None
+            self.open_html_btn.setEnabled(False)
             self.last_analysis = None
             self.path.setText(path)
             self.run_btn.setEnabled(True)
@@ -297,7 +320,9 @@ class MainWindow(QMainWindow):
             stats = format_document(self.source, destination, self.rtl.isChecked(), self.tables.isChecked(), self.convert_tables.isChecked(), self.profile.currentData())
             self.progress.setValue(100)
             self.last_output = str(destination)
+            self.last_html_output = stats.get("html_output")
             self.preview_after_btn.setEnabled(True)
+            self.open_html_btn.setEnabled(bool(self.last_html_output and Path(self.last_html_output).exists()))
             self.status.setText(f"اكتمل التنسيق: {destination}")
             self.report.setPlainText(
                 f"نتيجة المعالجة\n"
@@ -310,7 +335,8 @@ class MainWindow(QMainWindow):
                 f"نوع المستند المتوقع: {stats['document_type']}\n"
                 f"قالب التنسيق: {stats['style_profile']}\n"
                 f"مقارنة النص بعد الحفظ: {'مطابق' if stats['content_verified'] else 'يحتاج مراجعة'}\n\n"
-                f"ملف الناتج:\n{destination}\n\n"
+                f"ملف Word الناتج:\n{destination}\n"
+                f"ملف HTML المنسق:\n{stats.get('html_output') or 'تعذر إنشاؤه'}\n\n"
                 "ملاحظات المحرك:\n" + "\n".join(stats["warnings"]) + "\n\n"
                 "لم تتم إعادة كتابة الأسماء أو الأرقام."
             )
@@ -472,6 +498,12 @@ class MainWindow(QMainWindow):
 
     def preview_formatted(self):
         self._show_preview(self.last_output, "معاينة المستند الناتج")
+
+    def open_html_output(self):
+        if self.last_html_output and Path(self.last_html_output).exists():
+            webbrowser.open(Path(self.last_html_output).resolve().as_uri())
+        else:
+            QMessageBox.warning(self, "نسخة HTML", "لم يتم إنشاء نسخة HTML لهذا المستند.")
 
     def open_output_folder(self):
         if self.source:

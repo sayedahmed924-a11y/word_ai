@@ -30,7 +30,13 @@ def _median(values, fallback):
 def _rgb(run):
     try:
         value = run.font.color.rgb
-        return tuple(int(value[i:i+2], 16) for i in (0, 2, 4)) if value else None
+        if value is None:
+            return None
+        # python-docx exposes RGBColor as a tuple-like value, not a hex string.
+        if isinstance(value, (tuple, list)):
+            return tuple(int(channel) for channel in value[:3])
+        raw = str(value).strip().lstrip("#")
+        return tuple(int(raw[i:i+2], 16) for i in (0, 2, 4)) if len(raw) >= 6 else None
     except Exception:
         return None
 
@@ -214,6 +220,8 @@ def _html_sample(path):
     sizes, heading_sizes, title_sizes, table_sizes = [], [], [], []
     fonts, accent_colors, table_fills = [], [], []
     margins, after, line_heights = [], [], []
+    body_colors, title_colors, heading_colors, borders = [], [], [], []
+    alignments, title_alignments, heading_alignments = [], [], []
     for tag, classes, inline in parser.inline:
         role = "title" if tag in ("h1", "title") else "heading" if tag in ("h2","h3","h4") else "body"
         size = _css_size(inline.get("font-size"))
@@ -224,6 +232,18 @@ def _html_sample(path):
         color = _color(inline.get("color"))
         if color and role in ("title", "heading"):
             accent_colors.append(color)
+        if color and role == "title":
+            title_colors.append(color)
+        elif color and role == "heading":
+            heading_colors.append(color)
+        elif color and role == "body":
+            body_colors.append(color)
+        align = inline.get("text-align", "").lower()
+        if align in ("right", "left", "center", "justify"):
+            (title_alignments if role == "title" else heading_alignments if role == "heading" else alignments).append(align)
+        border_color = _color(inline.get("border-color"))
+        if border_color:
+            borders.append("%02X%02X%02X" % border_color)
         bg = _color(inline.get("background-color") or inline.get("background"))
         if tag in ("table","th","td","thead","tr") and bg:
             table_fills.append("%02X%02X%02X" % bg)
@@ -251,6 +271,23 @@ def _html_sample(path):
         color = _color(d.get("color"))
         if color and re.search(r"h[1-6]|\.title|\.heading", selector):
             accent_colors.append(color)
+            if re.search(r"h1|\.title|#title", selector):
+                title_colors.append(color)
+            else:
+                heading_colors.append(color)
+        elif color and re.search(r"(^|[ ,>])body\b|p\b|\.content", selector):
+            body_colors.append(color)
+        align = d.get("text-align", "").lower()
+        if align in ("right", "left", "center", "justify"):
+            if re.search(r"h1|\.title|#title", selector):
+                title_alignments.append(align)
+            elif re.search(r"h[2-6]|\.heading", selector):
+                heading_alignments.append(align)
+            else:
+                alignments.append(align)
+        border_color = _color(d.get("border-color"))
+        if border_color:
+            borders.append("%02X%02X%02X" % border_color)
         bg = _color(d.get("background-color") or d.get("background"))
         if bg and re.search(r"table|thead|th|\.table-header", selector):
             table_fills.append("%02X%02X%02X" % bg)
@@ -280,6 +317,13 @@ def _html_sample(path):
         "line_spacing": _median(line_heights, 1.15),
         "margin": _median(margins, 2.0),
         "table_font_size": _median(table_sizes, 10),
+        "body_color": list(_mode(body_colors, (38, 50, 56))),
+        "title_color": list(_mode(title_colors, _mode(accent_colors, (31,78,121)))),
+        "heading_color": list(_mode(heading_colors, _mode(accent_colors, (31,78,121)))),
+        "table_border": _mode(borders, "C6D2DC"),
+        "title_align": _mode(title_alignments, "center"),
+        "heading_align": _mode(heading_alignments, "right"),
+        "paragraph_align": _mode(alignments, "right"),
         "paragraph_count": parser.text_count,
         "table_count": parser.table_count
     }
@@ -340,6 +384,13 @@ def train_style_profile(paths, name, library_path=None):
         "table_fill": _mode([s["table_fill"] for s in samples], "DCEAF5"),
         "font_name": _mode([s["font_name"] for s in samples], "Arial"),
         "table_font_size": _median([s["table_font_size"] for s in samples], 10),
+        "body_color": list(_mode([tuple(s.get("body_color", (38,50,56))) for s in samples], (38,50,56))),
+        "title_color": list(_mode([tuple(s.get("title_color", s.get("accent", (31,78,121)))) for s in samples], (31,78,121))),
+        "heading_color": list(_mode([tuple(s.get("heading_color", s.get("accent", (31,78,121)))) for s in samples], (31,78,121))),
+        "table_border": _mode([s.get("table_border", "C6D2DC") for s in samples], "C6D2DC"),
+        "title_align": _mode([s.get("title_align", "center") for s in samples], "center"),
+        "heading_align": _mode([s.get("heading_align", "right") for s in samples], "right"),
+        "paragraph_align": _mode([s.get("paragraph_align", "right") for s in samples], "right"),
         "sample_count": len(samples),
         "source_types": dict(Counter(s["source_type"] for s in samples)),
         "document_types": dict(Counter(s["document_type"] for s in samples)),
@@ -371,5 +422,12 @@ def get_learned_profile(name, library_path=None):
         "accent": tuple(item.get("accent", (31,78,121))),
         "table_fill": item.get("table_fill", "DCEAF5"),
         "font_name": item.get("font_name", "Arial"),
-        "table_font_size": item.get("table_font_size", 10)
+        "table_font_size": item.get("table_font_size", 10),
+        "body_color": tuple(item.get("body_color", (38,50,56))),
+        "title_color": tuple(item.get("title_color", item.get("accent", (31,78,121)))),
+        "heading_color": tuple(item.get("heading_color", item.get("accent", (31,78,121)))),
+        "table_border": item.get("table_border", "C6D2DC"),
+        "title_align": item.get("title_align", "center"),
+        "heading_align": item.get("heading_align", "right"),
+        "paragraph_align": item.get("paragraph_align", "right")
     }

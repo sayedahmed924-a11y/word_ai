@@ -27,7 +27,7 @@ HEADING_WORDS = (
 )
 DOCUMENT_TYPES = {
     "تقرير إداري": ("تقرير", "ملخص", "توصيات", "نتائج", "الإجراءات"),
-    "مستند شؤون طلاب": ("الطالب", "الطلاب", "الفرقة", "القسم", "القيد", "النتيجة", "الرسوم"),
+    "مستند شؤون طلاب": ("طالب", "الطلاب", "الاسم", "الفرقة", "القسم", "القيد", "النتيجة", "الرسوم"),
     "محضر اجتماع": ("محضر", "اجتماع", "الحضور", "جدول الأعمال", "التوصيات"),
     "كشف بيانات": ("الاسم", "الرقم", "الرقم الجامعي", "المجموع", "التقدير"),
     "مستند مالي": ("رسوم", "مبلغ", "إجمالي", "خصم", "مدفوع", "متبقي", "جنيه"),
@@ -630,7 +630,7 @@ def render_docx_preview(path, title="معاينة المستند"):
     parts.append("</body></html>")
     return "".join(parts)
 
-def format_smart_document(source, destination, rtl=True, format_tables=True, convert_to_tables=False, style_profile="auto"):
+def format_smart_document(source, destination, rtl=True, format_tables=True, convert_to_tables=False, style_profile="auto", style_library_path=None):
     source = Path(source)
     destination = Path(destination)
     if source.suffix.lower() != ".docx":
@@ -651,7 +651,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     if style_profile.startswith("learned:"):
         from style_learning import get_learned_profile
         learned_name = style_profile.split(":", 1)[1]
-        profile = get_learned_profile(learned_name)
+        profile = get_learned_profile(learned_name, style_library_path)
     else:
         if style_profile not in STYLE_PROFILES:
             raise ValueError("قالب التنسيق المحدد غير معروف.")
@@ -701,21 +701,30 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             paragraph.paragraph_format.space_before = Pt(5)
             paragraph.paragraph_format.space_after = Pt(14)
             paragraph.paragraph_format.keep_with_next = True
+            align = profile.get("title_align", "center")
+            paragraph.alignment = {"right": WD_ALIGN_PARAGRAPH.RIGHT, "left": WD_ALIGN_PARAGRAPH.LEFT,
+                                   "justify": WD_ALIGN_PARAGRAPH.JUSTIFY}.get(align, WD_ALIGN_PARAGRAPH.CENTER)
             for run in paragraph.runs:
-                _font(run, profile["title_size"], True, profile["accent"], profile.get("font_name", "Arial"))
+                _font(run, profile["title_size"], True, tuple(profile.get("title_color", profile["accent"])), profile.get("font_name", "Arial"))
         elif is_heading:
             stats["headings"] += 1
             paragraph.paragraph_format.space_before = Pt(11)
             paragraph.paragraph_format.space_after = Pt(6)
             paragraph.paragraph_format.keep_with_next = True
+            align = profile.get("heading_align", "right")
+            paragraph.alignment = {"center": WD_ALIGN_PARAGRAPH.CENTER, "left": WD_ALIGN_PARAGRAPH.LEFT,
+                                   "justify": WD_ALIGN_PARAGRAPH.JUSTIFY}.get(align, WD_ALIGN_PARAGRAPH.RIGHT)
             for run in paragraph.runs:
-                _font(run, profile["heading_size"], True, profile["accent"], profile.get("font_name", "Arial"))
+                _font(run, profile["heading_size"], True, tuple(profile.get("heading_color", profile["accent"])), profile.get("font_name", "Arial"))
         elif is_list:
             stats["list_items"] += 1
             paragraph.paragraph_format.right_indent = Cm(0.35)
             for run in paragraph.runs:
                 _font(run, profile["font_size"], font_name=profile.get("font_name", "Arial"))
         else:
+            align = profile.get("paragraph_align", "right")
+            paragraph.alignment = {"center": WD_ALIGN_PARAGRAPH.CENTER, "left": WD_ALIGN_PARAGRAPH.LEFT,
+                                   "justify": WD_ALIGN_PARAGRAPH.JUSTIFY}.get(align, WD_ALIGN_PARAGRAPH.RIGHT)
             for run in paragraph.runs:
                 _font(run, profile["font_size"], font_name=profile.get("font_name", "Arial"))
 
@@ -760,6 +769,16 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     )
     destination.parent.mkdir(parents=True, exist_ok=True)
     doc.save(str(destination))
+
+    # Generate a matching styled HTML counterpart beside the Word output.
+    try:
+        from html_pipeline import export_docx_as_styled_html
+        html_path = destination.with_suffix(".html")
+        export_docx_as_styled_html(destination, html_path, profile, title=destination.stem, rtl=rtl)
+        stats["html_output"] = str(html_path)
+    except Exception as exc:
+        stats["html_output"] = None
+        stats["warnings"].append("تعذر إنشاء نسخة HTML المصاحبة: " + str(exc))
 
     check = Document(str(destination))
     after = _content_signature(check)
