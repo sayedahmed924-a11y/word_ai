@@ -402,10 +402,10 @@ def train_style_profile(paths, name, library_path=None):
     # Train a compact deep denoising autoencoder on a bounded, representative subset.
     from neural_style import train_neural_style
     neural_samples = samples
-    if len(neural_samples) > 400:
-        step = (len(neural_samples) - 1) / 399
-        neural_samples = [neural_samples[round(i * step)] for i in range(400)]
-    neural = train_neural_style(neural_samples, epochs=40)
+    if len(neural_samples) > 160:
+        step = (len(neural_samples) - 1) / 159
+        neural_samples = [neural_samples[round(i * step)] for i in range(160)]
+    neural = train_neural_style(neural_samples, epochs=25)
     profile["neural_training"] = {
         key: neural.get(key) for key in ("available", "algorithm", "sample_count", "epochs", "loss", "reason")
         if key in neural
