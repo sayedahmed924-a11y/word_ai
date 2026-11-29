@@ -169,6 +169,9 @@ class MainWindow(QMainWindow):
         self.export_csv_btn = QPushButton("تصدير النتائج إلى CSV")
         self.export_csv_btn.setEnabled(False)
         self.export_csv_btn.clicked.connect(self.export_analysis_csv)
+        self.rebuild_btn = QPushButton("مراجعة وإعادة بناء المستند")
+        self.rebuild_btn.setEnabled(False)
+        self.rebuild_btn.clicked.connect(self.review_and_rebuild)
         buttons.addWidget(self.run_btn)
         buttons.addWidget(self.open_btn)
         buttons.addWidget(self.preview_before_btn)
@@ -176,6 +179,7 @@ class MainWindow(QMainWindow):
         buttons.addWidget(self.analyze_btn)
         buttons.addWidget(self.suggestion_btn)
         buttons.addWidget(self.export_csv_btn)
+        buttons.addWidget(self.rebuild_btn)
         layout.addLayout(buttons)
 
         layout.addWidget(QLabel("تقرير التحليل"))
@@ -204,6 +208,7 @@ class MainWindow(QMainWindow):
             self.analyze_btn.setEnabled(True)
             self.suggestion_btn.setEnabled(False)
             self.export_csv_btn.setEnabled(False)
+            self.rebuild_btn.setEnabled(False)
             self.status.setText("تم اختيار الملف. اضغط تحليل وتنسيق.")
 
     def run_format(self):
@@ -261,6 +266,7 @@ class MainWindow(QMainWindow):
             webbrowser.open(html_path.resolve().as_uri())
             self.suggestion_btn.setEnabled(bool(self.last_analysis["records"]))
             self.export_csv_btn.setEnabled(bool(self.last_analysis["records"]))
+            self.rebuild_btn.setEnabled(bool(self.last_analysis["records"]))
             self.report.setPlainText(
                 "تحليل بنية المستند\n"
                 "-------------------------\n"
@@ -277,6 +283,65 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, "تعذر تحليل المستند", str(exc))
 
+
+
+    def review_and_rebuild(self):
+        if not self.last_analysis or not self.last_analysis.get("records"):
+            return
+        try:
+            from PySide6.QtWidgets import QDialog, QTableWidget, QTableWidgetItem, QVBoxLayout, QDialogButtonBox
+            from smart_engine import create_rebuilt_document, unique_output_path
+            headers = list(self.last_analysis["headers"])
+            records = self.last_analysis["records"]
+            dialog = QDialog(self)
+            dialog.setWindowTitle("مراجعة بيانات الطلاب قبل إعادة البناء")
+            dialog.resize(1050, 620)
+            layout = QVBoxLayout(dialog)
+            note = QLabel("راجع القيم وعدّل الخلايا مباشرة قبل إنشاء المستند الجديد. لا يتم تعديل ملف المصدر.")
+            note.setWordWrap(True)
+            layout.addWidget(note)
+            grid = QTableWidget(len(records), len(headers))
+            grid.setHorizontalHeaderLabels(headers)
+            grid.setLayoutDirection(Qt.RightToLeft)
+            for row_index, record in enumerate(records):
+                for col_index, header in enumerate(headers):
+                    value = str(record.get("fields", {}).get(header, ""))
+                    item = QTableWidgetItem(value)
+                    grid.setItem(row_index, col_index, item)
+            grid.resizeColumnsToContents()
+            layout.addWidget(grid, 1)
+            controls = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+            controls.button(QDialogButtonBox.Save).setText("اعتماد المراجعة وإنشاء Word")
+            controls.button(QDialogButtonBox.Cancel).setText("إلغاء")
+            controls.accepted.connect(dialog.accept)
+            controls.rejected.connect(dialog.reject)
+            layout.addWidget(controls)
+            if dialog.exec() != QDialog.Accepted:
+                return
+
+            reviewed = {
+                "headers": headers,
+                "records": [
+                    {"fields": {
+                        header: (grid.item(row_index, col_index).text()
+                                 if grid.item(row_index, col_index) else "")
+                        for col_index, header in enumerate(headers)
+                    }}
+                    for row_index in range(len(records))
+                ],
+            }
+            out_dir = Path(self.source).parent / "WordAI_Output"
+            destination = unique_output_path(out_dir, Path(self.source).stem + "_rebuilt")
+            result = create_rebuilt_document(destination, reviewed, Path(self.source).name)
+            self.last_output = result["path"]
+            self.preview_after_btn.setEnabled(True)
+            self.status.setText("تم إنشاء المستند الجديد من البيانات التي راجعتها.")
+            QMessageBox.information(
+                self, "اكتملت إعادة البناء",
+                f"عدد السجلات: {result['records']}\nعدد الحقول: {result['headers']}\nالملف: {result['path']}"
+            )
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذرت إعادة بناء المستند", str(exc))
 
     def export_analysis_csv(self):
         if not self.last_analysis or not self.last_analysis.get("records"):
