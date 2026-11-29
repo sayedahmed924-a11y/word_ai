@@ -254,11 +254,23 @@ class MainWindow(QMainWindow):
         )
         if not accepted or not name.strip():
             return
+        categories = [
+            "تحديد تلقائي", "تقرير إداري", "مستند شؤون طلاب", "محضر اجتماع",
+            "كشف بيانات", "مستند مالي", "خطاب رسمي", "مستند عام"
+        ]
+        category, category_ok = QInputDialog.getItem(
+            self, "تصنيف نماذج التدريب",
+            "اختر نوع المستند الذي تمثله النماذج المحددة (مهم للتعلم الدلالي):",
+            categories, 0, False
+        )
+        if not category_ok:
+            return
+        document_type = None if category == "تحديد تلقائي" else category
         try:
             from style_learning import train_style_profile
-            self.status.setText(f"جارٍ تحليل {len(paths)} نموذج وتدريب محرك التصميم العصبي...")
+            self.status.setText(f"جارٍ تحليل {len(paths)} نموذج وتدريب الشبكتين العصبيتين...")
             QApplication.processEvents()
-            profile = train_style_profile(paths, name.strip())
+            profile = train_style_profile(paths, name.strip(), document_type=document_type)
             self.refresh_learned_profiles()
             index = self.profile.findData("learned:" + name.strip())
             if index >= 0:
@@ -280,8 +292,12 @@ class MainWindow(QMainWindow):
                 f"خوارزمية التعلم: {profile.get('neural_training', {}).get('algorithm', 'لم تبدأ')}\n"
                 f"عدد عينات الشبكة: {profile.get('neural_training', {}).get('sample_count', 0)}\n"
                 f"عدد دورات التدريب: {profile.get('neural_training', {}).get('epochs', 0)}\n"
-                f"خطأ إعادة البناء: {profile.get('neural_training', {}).get('loss', 'غير متاح')}\n\n"
-                "تم حفظ أوزان الشبكة محليًا. أضف ملفات أخرى إلى الاسم نفسه لاستكمال التدريب."
+                f"خطأ إعادة البناء: {profile.get('neural_training', {}).get('loss', 'غير متاح')}\n"
+                f"حالة التصنيف الدلالي: {'تم التدريب' if profile.get('semantic_training', {}).get('available') else 'ينتظر عينات مصنفة كافية'}\n"
+                f"فئات التصنيف: {profile.get('semantic_training', {}).get('labels', [])}\n"
+                f"عينات التصنيف: {profile.get('semantic_training', {}).get('sample_count', 0)}\n"
+                f"خطأ التصنيف: {profile.get('semantic_training', {}).get('loss', 'غير متاح')}\n\n"
+                "تم حفظ أوزان الشبكات محليًا. درّب كل فئة على نماذجها المنسقة، مع استخدام الاسم نفسه للمكتبة."
             )
             self.status.setText("تم حفظ أسلوب التنسيق المتعلم بنجاح.")
             QMessageBox.information(
