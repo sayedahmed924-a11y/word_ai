@@ -710,13 +710,13 @@ def get_learned_profile(name, library_path=None, document_type=None, document=No
             if structure_match_score >= minimum_match_score:
                 selected_sample = best_sample
                 for key in (
-                "font_size", "title_size", "heading_size", "space_after", "line_spacing",
-                "margin", "accent", "table_fill", "font_name", "table_font_size",
-                "body_color", "title_color", "heading_color", "table_border",
-                "title_align", "heading_align", "paragraph_align"
-            ):
-                if key in selected_sample:
-                    item[key] = selected_sample[key]
+                    "font_size", "title_size", "heading_size", "space_after", "line_spacing",
+                    "margin", "accent", "table_fill", "font_name", "table_font_size",
+                    "body_color", "title_color", "heading_color", "table_border",
+                    "title_align", "heading_align", "paragraph_align"
+                ):
+                    if key in selected_sample:
+                        item[key] = selected_sample[key]
         # Keep the library name stable; the predicted category is reported separately.
     neural = (item.get("neural_profile")
               if not document_type and item.get("neural_training", {}).get("available")
