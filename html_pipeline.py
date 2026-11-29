@@ -210,9 +210,14 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
             return tuple(max(0, min(255, int(rgb.group(i)))) for i in (1, 2, 3))
         return None
 
+    global_style = {}
+    for selector, props in rules:
+        if selector in ("body", "html", "*"):
+            global_style.update(props)
+
     def merge_style(tag, attrs):
         attrs = dict(attrs or [])
-        result = {}
+        result = dict(global_style)
         classes = attrs.get("class", "").lower().split()
         element_id = attrs.get("id", "").lower()
         for selector, props in rules:
