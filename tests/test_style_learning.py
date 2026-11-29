@@ -93,6 +93,43 @@ class StyleLearningTests(unittest.TestCase):
             self.assertGreaterEqual(selected["structure_match_score"], 0.0)
             self.assertLessEqual(selected["structure_match_score"], 1.0)
 
+    def test_rejects_low_confidence_template_and_uses_category_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = root / "first.docx"
+            second = root / "second.docx"
+            first_doc = Document()
+            first_doc.add_heading("تقرير", level=1)
+            first_doc.add_paragraph("فقرة قصيرة")
+            first_doc.save(first)
+            second_doc = Document()
+            second_doc.add_heading("تقرير مطول", level=1)
+            for i in range(12):
+                second_doc.add_paragraph(f"فقرة طويلة جدًا رقم {i} تتضمن تفاصيل كثيرة.")
+            second_doc.add_table(rows=4, cols=3)
+            second_doc.save(second)
+            library = root / "styles.json"
+            profile = train_style_profile(
+                [first, second], "ملف الثقة", library,
+                document_type="تقرير إداري"
+            )
+            distant_document = Document()
+            distant_document.add_heading("ملف مختلف تمامًا", level=1)
+            for i in range(300):
+                distant_document.add_paragraph(
+                    f"محتوى طويل مختلف رقم {i} " + ("تفاصيل إضافية " * 8)
+                )
+            for _ in range(100):
+                distant_document.add_table(rows=4, cols=3)
+            selected = get_learned_profile(
+                "ملف الثقة", library, "تقرير إداري", distant_document
+            )
+            self.assertFalse(selected["structure_match_accepted"])
+            self.assertIsNone(selected["matched_example"])
+            self.assertIsNotNone(selected["structure_match_score"])
+            self.assertLess(selected["structure_match_score"], 0.55)
+            self.assertEqual(selected["font_size"], profile["font_size"])
+
     def test_rejects_empty_training_set(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(ValueError):
