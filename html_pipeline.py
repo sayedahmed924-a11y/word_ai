@@ -470,7 +470,19 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
                 bidi = OxmlElement("w:bidi")
                 ppr.append(bidi)
             bidi.set(qn("w:val"), "1")
-        paragraph.paragraph_format.line_spacing = 1.15
+        line_height = style.get("line-height", "").strip()
+        if line_height:
+            try:
+                if re.fullmatch(r"\\d+(?:\\.\\d+)?", line_height):
+                    paragraph.paragraph_format.line_spacing = float(line_height)
+                else:
+                    line_points = css_length(line_height)
+                    if line_points:
+                        paragraph.paragraph_format.line_spacing = Pt(line_points)
+            except (TypeError, ValueError):
+                paragraph.paragraph_format.line_spacing = 1.15
+        else:
+            paragraph.paragraph_format.line_spacing = 1.15
 
     def add_runs(paragraph, runs, base_style=None):
         base_style = base_style or {}
