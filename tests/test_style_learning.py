@@ -120,7 +120,7 @@ th { background-color: #DCEAF5; font-size: 12pt; }
             self.assertTrue(profile["neural_training"]["available"])
             self.assertEqual(profile["neural_training"]["algorithm"], "deep_denoising_autoencoder")
             self.assertEqual(profile["neural_training"]["sample_count"], 4)
-            self.assertEqual(profile["neural_training"]["epochs"], 40)
+            self.assertEqual(profile["neural_training"]["epochs"], 25)
             saved = load_style_library(library)["شبكة عصبية"]
             self.assertIsNotNone(saved["neural_model"])
             self.assertEqual(saved["neural_model"]["features"], 45)
