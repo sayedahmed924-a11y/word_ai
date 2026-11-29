@@ -677,9 +677,9 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     for style_name in ("Normal", "Body Text"):
         try:
             style = doc.styles[style_name]
-            style.font.name = "Arial"
-            style._element.rPr.rFonts.set(qn("w:eastAsia"), "Arial")
-            style._element.rPr.rFonts.set(qn("w:cs"), "Arial")
+            style.font.name = profile.get("font_name", "Arial")
+            style._element.rPr.rFonts.set(qn("w:eastAsia"), profile.get("font_name", "Arial"))
+            style._element.rPr.rFonts.set(qn("w:cs"), profile.get("font_name", "Arial"))
             style.font.size = Pt(profile["font_size"])
         except Exception:
             pass
@@ -717,7 +717,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
                 _font(run, profile["font_size"], font_name=profile.get("font_name", "Arial"))
         else:
             for run in paragraph.runs:
-                _font(run, profile["font_size"])
+                _font(run, profile["font_size"], font_name=profile.get("font_name", "Arial"))
 
     if convert_to_tables:
         stats["converted_paragraphs"] = convert_labeled_blocks(doc, rtl=rtl, profile=profile)
@@ -740,8 +740,8 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
                             _set_rtl(paragraph)
                         paragraph.paragraph_format.space_after = Pt(2)
                         for run in paragraph.runs:
-                            _font(run, 10, row_index == 0,
-                                  profile["accent"] if row_index == 0 else None)
+                            _font(run, profile.get("table_font_size", 10), row_index == 0,
+                                  profile["accent"] if row_index == 0 else None, profile.get("font_name", "Arial"))
 
     # Add only a footer to an empty footer paragraph; never overwrite existing text.
     for section in doc.sections:
