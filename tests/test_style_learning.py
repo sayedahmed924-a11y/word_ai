@@ -120,9 +120,9 @@ class StyleLearningTests(unittest.TestCase):
             path = root / "layout.docx"
             doc = Document()
             doc.add_heading("عنوان رئيسي", level=1)
+            doc.add_table(rows=2, cols=3)
             doc.add_paragraph("مقدمة")
             doc.add_paragraph("عنصر قائمة", style="List Bullet")
-            doc.add_table(rows=2, cols=3)
             doc.sections[0].header.paragraphs[0].text = "ترويسة تجريبية"
             doc.sections[0].footer.paragraphs[0].text = "تذييل تجريبي"
             doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
@@ -134,7 +134,7 @@ class StyleLearningTests(unittest.TestCase):
             self.assertGreater(layout["footer_text_length"], 0)
             self.assertEqual(layout["section_count"], 1)
             self.assertGreaterEqual(layout["page_break_count"], 1)
-            self.assertEqual(layout["block_sequence"][:4], ["H", "P", "L", "T"])
+            self.assertEqual(layout["block_sequence"][:4], ["H", "T", "P", "L"])
 
     def test_layout_distance_considers_block_order_and_table_shape(self):
         first = {
