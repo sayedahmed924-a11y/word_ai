@@ -30,7 +30,7 @@
 - الحجم المعلن للملف يقارب 424 MB.
 - ضع الملف في:
   `Documents/WordAIFormatter/models/RightNow-Arabic-0.5B-Turbo-q4_k_m.gguf`
-- ثبّت `llama-cpp-python` المتوافق مع إصدار Python وWindows لديك. يمكن تحديد مسار آخر عبر متغير البيئة `WORD_AI_TINY_MODEL`.
+- ثبّت `llama-cpp-python` المتوافق مع إصدار Python وWindows لديك (اختياري). يمكن تحديد مسار آخر عبر متغير البيئة `WORD_AI_TINY_MODEL`.
 
 على جهاز RAM 4GB ابدأ بـ Q4_K_M وذاكرة سياق 512 وCPU thread اثنين. الأداء الفعلي يعتمد على المعالج والذاكرة المتاحة؛ لذلك النموذج اختياري، وقد يكون بطيئًا على بعض الأجهزة.
 
