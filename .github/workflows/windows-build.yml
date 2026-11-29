@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, "feature/**"]
   pull_request:
-    branches: [main, feature/smart-document-engine, feature/preview-and-safe-output, feature/document-style-profiles]
+    branches: [main, feature/smart-document-engine, feature/preview-and-safe-output, feature/document-style-profiles, feature/student-data-analysis]
 
 jobs:
   test-and-build:
