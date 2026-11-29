@@ -118,6 +118,29 @@ class FeedbackLearningTests(unittest.TestCase):
             self.assertTrue(summary["colors"]["active"])
             self.assertFalse(summary["typography"]["active"])
 
+    def test_legacy_feedback_store_is_preserved_when_upgraded(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "feedback.json"
+            path.write_text(json.dumps({
+                "version": 1,
+                "profiles": {"legacy-style": {
+                    "accepted": 3, "rejected": 1, "ratings_total": 4,
+                    "ratings_count": 1, "corrections": {"colors": 1}
+                }}
+            }), encoding="utf-8")
+            before = get_profile_feedback_summary("legacy-style", path)
+            self.assertEqual(before["accepted"], 3)
+            record_format_feedback(
+                "legacy-style", True,
+                style_snapshot={"typography": {"font_name": "Tahoma"}},
+                feedback_path=path,
+            )
+            after = get_profile_feedback_summary("legacy-style", path)
+            stored = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(stored["version"], 2)
+            self.assertEqual(after["accepted"], 4)
+            self.assertEqual(after["rejected"], 1)
+
     def test_summary_handles_missing_or_corrupt_store(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "feedback.json"
