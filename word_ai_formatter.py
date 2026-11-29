@@ -354,6 +354,8 @@ class MainWindow(QMainWindow):
                 f"العناصر الشبيهة بالقوائم: {stats['list_items']}\n"
                 f"الفقرات المحولة إلى جداول: {stats['converted_paragraphs']}\n"
                 f"نوع المستند المتوقع: {stats['document_type']}\n"
+                f"توقع الشبكة العصبية: {stats.get('semantic_prediction', {}).get('document_type', 'لم يتوفر تصنيف مدرب')}\n"
+                f"درجة ثقة التصنيف: {stats.get('semantic_prediction', {}).get('confidence', 'غير متاحة')}\n"
                 f"قالب التنسيق: {stats['style_profile']}\n"
                 f"مقارنة النص بعد الحفظ: {'مطابق' if stats['content_verified'] else 'يحتاج مراجعة'}\n\n"
                 f"ملف Word الناتج:\n{destination}\n"
