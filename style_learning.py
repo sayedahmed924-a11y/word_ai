@@ -205,6 +205,7 @@ class _HTMLStyleParser(HTMLParser):
         self.image_count = 0
         self.table_rows = 0
         self.table_columns = 0
+        self.current_row_cells = 0
         self.table_shapes = []
         self.block_sequence = []
         self.in_style = False
@@ -221,11 +222,11 @@ class _HTMLStyleParser(HTMLParser):
             self.block_sequence.append("T")
         if tag == "tr" and self.table_count:
             self.table_rows += 1
+            self.current_row_cells = 0
         if tag in ("td", "th"):
             self.table_cell_count += 1
             if self.table_count:
-                self.table_columns = max(self.table_columns, sum(1 for _ in ()))
-                self.table_columns += 1
+                self.current_row_cells += 1
         if tag == "p":
             self.paragraph_count += 1
             self.block_sequence.append("P")
@@ -246,6 +247,8 @@ class _HTMLStyleParser(HTMLParser):
             self.inline.append((tag, attrs.get("class", ""), _declarations(attrs["style"])))
 
     def handle_endtag(self, tag):
+        if tag == "tr" and self.table_count:
+            self.table_columns = max(self.table_columns, self.current_row_cells)
         if tag == "table" and self.table_count:
             self.table_shapes.append(f"{self.table_rows}x{self.table_columns}")
         if tag == "style":
