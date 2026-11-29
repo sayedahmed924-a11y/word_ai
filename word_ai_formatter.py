@@ -14,7 +14,7 @@ try:
     from PySide6.QtWidgets import (
         QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
         QLabel, QPushButton, QFileDialog, QLineEdit, QTextEdit, QProgressBar,
-        QMessageBox, QGroupBox, QCheckBox, QComboBox, QProgressDialog
+        QMessageBox, QGroupBox, QCheckBox, QComboBox, QProgressDialog, QInputDialog
     )
     from PySide6.QtCore import Qt
 except ImportError:
@@ -205,6 +205,21 @@ class MainWindow(QMainWindow):
         self.report.setReadOnly(True)
         self.report.setPlaceholderText("سيظهر هنا ملخص المستند بعد التنسيق.")
         layout.addWidget(self.report, 1)
+        feedback_row = QHBoxLayout()
+        self.accept_feedback_btn = QPushButton("اعتماد التنسيق وتحسين التعلم")
+        self.accept_feedback_btn.setEnabled(False)
+        self.accept_feedback_btn.clicked.connect(lambda: self.record_feedback(True))
+        self.reject_feedback_btn = QPushButton("رفض التنسيق")
+        self.reject_feedback_btn.setEnabled(False)
+        self.reject_feedback_btn.clicked.connect(lambda: self.record_feedback(False))
+        self.learning_summary_btn = QPushButton("عرض ما تعلمه البرنامج")
+        self.learning_summary_btn.clicked.connect(self.show_learning_summary)
+        feedback_row.addWidget(self.accept_feedback_btn)
+        feedback_row.addWidget(self.reject_feedback_btn)
+        feedback_row.addWidget(self.learning_summary_btn)
+        layout.addLayout(feedback_row)
+        self.last_feedback_profile = None
+        self.last_feedback_snapshot = {}
         self.last_output = None
         self.last_html_output = None
         self.last_analysis = None
@@ -463,6 +478,10 @@ class MainWindow(QMainWindow):
             self.progress.setValue(100)
             self.last_output = str(destination)
             self.last_html_output = stats.get("html_output")
+            self.last_feedback_profile = stats.get("feedback_profile_key")
+            self.last_feedback_snapshot = stats.get("feedback_style_snapshot", {})
+            self.accept_feedback_btn.setEnabled(bool(self.last_feedback_profile))
+            self.reject_feedback_btn.setEnabled(bool(self.last_feedback_profile))
             self.preview_after_btn.setEnabled(True)
             self.open_html_btn.setEnabled(bool(self.last_html_output and Path(self.last_html_output).exists()))
             self.status.setText(f"اكتمل التنسيق: {destination}")
@@ -497,6 +516,9 @@ class MainWindow(QMainWindow):
                 f"درجة تشابه بنية المستند: {stats.get('structure_match_score') if stats.get('structure_match_score') is not None else 'غير متاحة'}\n"
                 f"مقارنة النص بعد الحفظ: {'مطابق' if stats['content_verified'] else 'يحتاج مراجعة'}\n"
                 f"تقييم جودة التنسيق: {stats.get('quality_report', {}).get('score', 'غير متاح')}/100 "
+                f"سجل قبول/رفض هذا القالب: {stats.get('profile_feedback', {}).get('accepted', 0)} قبول / "
+                f"{stats.get('profile_feedback', {}).get('rejected', 0)} رفض\n"
+                f"التفضيلات الشخصية المطبقة: {', '.join(stats.get('learned_preferences', {}).get('dimensions', [])) or 'لا توجد بيانات كافية بعد'}\n"
                 f"({stats.get('quality_report', {}).get('label', 'غير متاح')})\n"
                 f"فحوصات الجودة:\n" +
                 "\n".join(
@@ -520,6 +542,77 @@ class MainWindow(QMainWindow):
             self.status.setText("حدث خطأ أثناء المعالجة.")
 
 
+
+    def record_feedback(self, accepted):
+        if not self.last_feedback_profile:
+            QMessageBox.warning(self, "التقييم", "لا يوجد قالب تنسيق مرتبط بالنتيجة الحالية.")
+            return
+        try:
+            from feedback_learning import record_format_feedback, get_dimension_learning_summary
+            corrections = []
+            if not accepted:
+                labels = ["الخطوط والأحجام", "الألوان", "المسافات", "الجداول", "اتجاه العربية", "تخطيط الصفحة", "أخرى"]
+                keys = ["typography", "colors", "spacing", "tables", "rtl", "layout", "other"]
+                selected, ok = QInputDialog.getItem(
+                    self, "سبب رفض التنسيق", "ما الجانب الذي يحتاج إلى تصحيح؟", labels, 0, False
+                )
+                if not ok:
+                    return
+                corrections = [keys[labels.index(selected)]]
+            rating, rating_ok = QInputDialog.getInt(
+                self, "تقييم النتيجة", "قيّم التنسيق من 1 إلى 5 (يمكن إلغاء التقييم):", 5, 1, 5, 1
+            )
+            summary = record_format_feedback(
+                self.last_feedback_profile, accepted=accepted,
+                rating=rating if rating_ok else None,
+                corrections=corrections,
+                style_snapshot=self.last_feedback_snapshot,
+            )
+            decision = "اعتماد" if accepted else "رفض"
+            dimensions = get_dimension_learning_summary()
+            ready = [key for key, value in dimensions.items() if value["active"]]
+            self.status.setText(
+                f"تم تسجيل {decision} النتيجة. إجمالي الملاحظات: {summary['feedback_count']}."
+            )
+            self.report.append(
+                f"\nتغذية راجعة: {decision} القالب «{self.last_feedback_profile}». "
+                f"قبول: {summary['accepted']}، رفض: {summary['rejected']}، "
+                f"متوسط التقييم: {summary['average_rating'] or 'لم يُقيّم'}\n"
+                f"أبعاد التنسيق التي اكتمل تعلمها: {', '.join(ready) or 'تحتاج إلى أمثلة مقبولة وتصحيحات إضافية'}"
+            )
+            self.accept_feedback_btn.setEnabled(False)
+            self.reject_feedback_btn.setEnabled(False)
+            QMessageBox.information(
+                self, "تم حفظ الملاحظة",
+                "تم حفظ تقييمك محليًا. سيتعلم البرنامج تفضيلات كل بُعد بصورة مستقلة عند توافر أمثلة كافية."
+            )
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذر حفظ الملاحظة", str(exc))
+
+    def show_learning_summary(self):
+        try:
+            from feedback_learning import get_dimension_learning_summary, default_feedback_path
+            labels = {
+                "typography": "الخطوط والأحجام",
+                "colors": "الألوان",
+                "spacing": "المسافات والهوامش",
+                "tables": "الجداول",
+                "rtl": "اتجاه الكتابة",
+                "layout": "تخطيط الصفحة والمحاذاة",
+                "other": "أخرى",
+            }
+            summary = get_dimension_learning_summary()
+            lines = ["ملخص التعلم الشخصي لكل بُعد", "-----------------------------"]
+            for key, item in summary.items():
+                state = "جاهز للتطبيق" if item["active"] else "يجمع أمثلة إضافية"
+                lines.append(
+                    f"{labels.get(key, key)}: {item['approved_examples']} اعتماد، "
+                    f"{item['correction_examples']} تصحيح — {state}"
+                )
+            lines.extend(["", f"ملف التعلم المحلي:", str(default_feedback_path())])
+            QMessageBox.information(self, "ما تعلمه البرنامج", "\n".join(lines))
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذر قراءة سجل التعلم", str(exc))
 
     def analyze_structure(self):
         if not self.source:
