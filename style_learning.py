@@ -427,7 +427,7 @@ def train_style_profile(paths, name, library_path=None, document_type=None):
 
     # Train semantic model only from explicitly/heuristically labeled text examples.
     from semantic_learning import train_classifier
-    semantic = train_classifier(samples, epochs=35)
+    semantic = train_classifier(samples, epochs=20)
     profile["semantic_training"] = {
         key: semantic.get(key) for key in ("available", "algorithm", "features", "hidden", "labels", "epochs", "sample_count", "loss", "reason")
         if key in semantic
