@@ -147,7 +147,7 @@ def _selector_matches(selector, tag, classes, element_id):
 
 
 def _points(value):
-    match = re.search(r"(\d+(?:\.\d+)?)\s*(px|pt|rem|em)?", str(value or ""), re.I)
+    match = re.search(r"(\d+(?:\.\d+)?)\s*(px|pt|rem|em|cm|mm|in)?", str(value or ""), re.I)
     if not match:
         return None
     amount = float(match.group(1))
