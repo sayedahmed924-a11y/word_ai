@@ -104,7 +104,7 @@ def reconstruct(model, values):
     return _forward(model, values)[0]
 
 
-def train_neural_style(samples, epochs=100, seed=17):
+def train_neural_style(samples, epochs=25, seed=17):
     """Train a compact denoising autoencoder from parsed style samples."""
     usable = [s for s in samples if isinstance(s, dict)]
     if len(usable) < MIN_SAMPLES:
@@ -166,7 +166,8 @@ def train_neural_style(samples, epochs=100, seed=17):
 def vector_to_profile(vector):
     """Decode the continuous/choice fields used by the Word formatter."""
     def color(offset):
-        return [max(0, min(255, int(round((vector[offset + i] + 1.0) * 127.5))))
+        # Inputs are normalized to [0, 1], not [-1, 1].
+        return [max(0, min(255, int(round(vector[offset + i] * 255.0))))
                 for i in range(3)]
 
     def alignment(offset, default):
