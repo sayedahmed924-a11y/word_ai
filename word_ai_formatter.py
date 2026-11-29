@@ -14,7 +14,7 @@ try:
     from PySide6.QtWidgets import (
         QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
         QLabel, QPushButton, QFileDialog, QLineEdit, QTextEdit, QProgressBar,
-        QMessageBox, QGroupBox, QCheckBox, QComboBox, QProgressDialog
+        QMessageBox, QGroupBox, QCheckBox, QComboBox, QProgressDialog, QInputDialog
     )
     from PySide6.QtCore import Qt
 except ImportError:
@@ -478,7 +478,18 @@ class MainWindow(QMainWindow):
             return
         try:
             from feedback_learning import record_format_feedback
-            summary = record_format_feedback(self.last_feedback_profile, accepted=accepted)
+            corrections = []
+            if not accepted:
+                labels = ["الخطوط والأحجام", "الألوان", "المسافات", "الجداول", "اتجاه العربية", "تخطيط الصفحة", "أخرى"]
+                keys = ["typography", "colors", "spacing", "tables", "rtl", "layout", "other"]
+                selected, ok = QInputDialog.getItem(
+                    self, "سبب رفض التنسيق", "ما الجانب الذي يحتاج إلى تصحيح؟", labels, 0, False
+                )
+                if ok and selected in labels:
+                    corrections = [keys[labels.index(selected)]]
+            summary = record_format_feedback(
+                self.last_feedback_profile, accepted=accepted, corrections=corrections
+            )
             decision = "اعتماد" if accepted else "رفض"
             self.status.setText(f"تم تسجيل {decision} القالب. إجمالي الملاحظات: {summary['feedback_count']}.")
             self.report.append(
