@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from docx import Document
 
-from smart_engine import (format_smart_document, unique_output_path, render_docx_preview, analyze_document_structure, create_suggestion_copy)
+from smart_engine import (format_smart_document, unique_output_path, render_docx_preview, analyze_document_structure, create_suggestion_copy, create_rebuilt_document)
 
 
 class SmartEngineTests(unittest.TestCase):
@@ -185,6 +185,61 @@ class SmartEngineTests(unittest.TestCase):
             self.assertEqual(result["records"], 1)
             self.assertEqual(len(Document(output).tables), 2)
             self.assertEqual(len(Document(source).tables), 1)
+
+
+    def test_table_extraction_finds_headers_after_title_row(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "title_before_header.docx"
+            doc = Document()
+            table = doc.add_table(rows=1, cols=3)
+            table.cell(0, 0).merge(table.cell(0, 2)).text = "كشف طلاب الفرقة الإعدادية"
+            header = table.add_row().cells
+            for index, value in enumerate(["اسم الطالب", "الرقم الجامعي", "القسم"]):
+                header[index].text = value
+            row = table.add_row().cells
+            row[0].text, row[1].text, row[2].text = "أحمد", "20270001", "مدني"
+            doc.save(source)
+            result = analyze_document_structure(source)
+            self.assertEqual(result["table_record_count"], 1)
+            self.assertEqual(result["records"][0]["fields"]["اسم الطالب"], "أحمد")
+
+    def test_rebuild_creates_clean_document_from_reviewed_data(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "rebuilt.docx"
+            analysis = {
+                "headers": ["اسم الطالب", "الرقم الجامعي", "القسم"],
+                "records": [
+                    {"fields": {"اسم الطالب": "أحمد محمد", "الرقم الجامعي": "20270001", "القسم": "مدني"}},
+                    {"fields": {"اسم الطالب": "سارة علي", "الرقم الجامعي": "20270002", "القسم": "عمارة"}},
+                ],
+            }
+            result = create_rebuilt_document(output, analysis, "sample.docx")
+            rebuilt = Document(output)
+            self.assertEqual(result["records"], 2)
+            self.assertEqual(len(rebuilt.tables), 1)
+            self.assertEqual(rebuilt.tables[0].cell(1, 0).text, "أحمد محمد")
+            self.assertEqual(rebuilt.tables[0].cell(2, 2).text, "عمارة")
+
+
+    def test_extracts_vertical_key_value_student_forms(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "vertical_form.docx"
+            doc = Document()
+            table = doc.add_table(rows=0, cols=2)
+            for label, value in [
+                ("اسم الطالب", "أحمد"),
+                ("الرقم الجامعي", "20270001"),
+                ("القسم", "مدني"),
+                ("اسم الطالب", "سارة"),
+                ("الرقم الجامعي", "20270002"),
+                ("القسم", "عمارة"),
+            ]:
+                cells = table.add_row().cells
+                cells[0].text, cells[1].text = label, value
+            doc.save(source)
+            result = analyze_document_structure(source)
+            self.assertEqual(result["table_record_count"], 2)
+            self.assertEqual(result["records"][1]["fields"]["اسم الطالب"], "سارة")
 
 
 

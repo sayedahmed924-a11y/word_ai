@@ -264,37 +264,79 @@ def _canonical_field(label):
 
 
 def _extract_existing_table_records(doc):
-    """Read simple student tables whose first row contains recognizable field headers."""
+    """Extract records from flat header tables and vertical key/value form tables."""
     records = []
     for table_index, table in enumerate(doc.tables, start=1):
         if not table.rows:
             continue
-        header_cells = [_canonical_field(cell.text) for cell in table.rows[0].cells]
-        recognized_positions = {
-            index: field for index, field in enumerate(header_cells)
-            if field in FIELD_ALIASES
-        }
-        if len(set(recognized_positions.values())) < 2:
-            continue
-        for row_index, row in enumerate(table.rows[1:], start=2):
-            fields = {}
-            for col_index, field in recognized_positions.items():
-                if col_index < len(row.cells):
-                    value = _clean(row.cells[col_index].text)
-                    if value:
-                        fields[field] = value
-            if len(fields) < 2:
-                continue
-            records.append({
-                "fields": fields,
-                "recognized_fields": list(fields),
-                "confidence": "مرتفع" if len(fields) >= 3 else "متوسط",
-                "source": "table",
-                "table_index": table_index,
-                "row_index": row_index,
-            })
-    return records
+        header_index = None
+        recognized_positions = {}
+        for candidate_index, candidate_row in enumerate(table.rows[:5]):
+            labels = [_canonical_field(cell.text) for cell in candidate_row.cells]
+            positions = {
+                index: field for index, field in enumerate(labels)
+                if field in FIELD_ALIASES
+            }
+            if len(set(positions.values())) >= 2:
+                header_index, recognized_positions = candidate_index, positions
+                break
 
+        if header_index is not None:
+            for row_index, row in enumerate(table.rows[header_index + 1:], start=header_index + 2):
+                labels = [_canonical_field(cell.text) for cell in row.cells]
+                if len(set(field for field in labels if field in FIELD_ALIASES)) >= 2:
+                    continue
+                fields = {}
+                for col_index, field in recognized_positions.items():
+                    if col_index < len(row.cells):
+                        value = _clean(row.cells[col_index].text)
+                        if value:
+                            fields[field] = value
+                if len(fields) >= 2:
+                    records.append({
+                        "fields": fields,
+                        "recognized_fields": list(fields),
+                        "confidence": "مرتفع" if len(fields) >= 3 else "متوسط",
+                        "source": "table",
+                        "table_index": table_index,
+                        "row_index": row_index,
+                    })
+            continue
+
+        # Some Word forms store one field per row: first cell is the label,
+        # second cell is the value. Repeated labels start a new student record.
+        groups, current = [], {}
+        group_start = 1
+        for row_index, row in enumerate(table.rows, start=1):
+            if len(row.cells) < 2:
+                continue
+            label = _canonical_field(row.cells[0].text)
+            value = _clean(row.cells[1].text)
+            if label not in FIELD_ALIASES or not value:
+                if current:
+                    groups.append((group_start, current))
+                    current = {}
+                continue
+            if label in current:
+                groups.append((group_start, current))
+                current = {}
+                group_start = row_index
+            elif not current:
+                group_start = row_index
+            current[label] = value
+        if current:
+            groups.append((group_start, current))
+        for row_index, fields in groups:
+            if len(fields) >= 2 and ("اسم الطالب" in fields or "الرقم الجامعي" in fields):
+                records.append({
+                    "fields": fields,
+                    "recognized_fields": list(fields),
+                    "confidence": "مرتفع" if len(fields) >= 3 else "متوسط",
+                    "source": "table",
+                    "table_index": table_index,
+                    "row_index": row_index,
+                })
+    return records
 
 def _audit_student_records(records, headers):
     """Mark blank cells and likely duplicate identifiers without changing values."""
@@ -466,6 +508,78 @@ def create_suggestion_copy(source, destination, analysis=None):
     destination.parent.mkdir(parents=True, exist_ok=True)
     doc.save(str(destination))
     return {"records": len(analysis["records"]), "headers": len(analysis["headers"]), "path": str(destination)}
+
+
+
+def create_rebuilt_document(destination, analysis, source_name="المستند الأصلي"):
+    """Create a clean, standalone DOCX from reviewed extracted records."""
+    destination = Path(destination)
+    headers = list(analysis.get("headers", []))
+    records = list(analysis.get("records", []))
+    if not headers or not records:
+        raise ValueError("لا توجد سجلات وحقول كافية لإعادة بناء المستند.")
+    doc = Document()
+    section = doc.sections[0]
+    section.top_margin = Cm(1.7)
+    section.bottom_margin = Cm(1.7)
+    section.left_margin = Cm(1.5)
+    section.right_margin = Cm(1.5)
+
+    heading = doc.add_heading("كشف بيانات الطلاب", level=0)
+    heading.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    for run in heading.runs:
+        _font(run, 18, True, (31, 78, 121))
+
+    info = doc.add_paragraph()
+    info.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    info.add_run("مصدر البيانات: ").bold = True
+    info.add_run(str(source_name))
+    info.add_run("    عدد السجلات: ").bold = True
+    info.add_run(str(len(records)))
+    _set_rtl(info)
+
+    table = doc.add_table(rows=1, cols=len(headers))
+    table.style = "Table Grid"
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.autofit = True
+    header_row = table.rows[0]
+    trpr = header_row._tr.get_or_add_trPr()
+    repeat = OxmlElement("w:tblHeader")
+    repeat.set(qn("w:val"), "true")
+    trpr.append(repeat)
+    for index, header in enumerate(headers):
+        cell = header_row.cells[index]
+        cell.text = str(header)
+        cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+        _shade(cell, "DCEAF5")
+        _borders(cell)
+        for paragraph in cell.paragraphs:
+            _set_rtl(paragraph)
+            for run in paragraph.runs:
+                _font(run, 10, True, (31, 78, 121))
+
+    for record_index, record in enumerate(records, start=1):
+        cells = table.add_row().cells
+        for index, header in enumerate(headers):
+            value = str(record.get("fields", {}).get(header, ""))
+            cells[index].text = value
+            cells[index].vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+            _borders(cells[index])
+            for paragraph in cells[index].paragraphs:
+                _set_rtl(paragraph)
+                for run in paragraph.runs:
+                    _font(run, 9)
+        if record_index % 2 == 0:
+            for cell in cells:
+                _shade(cell, "F4F7FA")
+
+    note = doc.add_paragraph()
+    note.add_run("ملاحظة: ").bold = True
+    note.add_run("هذا مستند مُعاد بناؤه من البيانات المستخرجة بعد المراجعة. يجب مطابقته مع المصدر قبل الاعتماد الرسمي.")
+    _set_rtl(note)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    doc.save(str(destination))
+    return {"records": len(records), "headers": len(headers), "path": str(destination)}
 
 
 def unique_output_path(directory, source_stem):
