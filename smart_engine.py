@@ -27,7 +27,7 @@ HEADING_WORDS = (
 )
 DOCUMENT_TYPES = {
     "تقرير إداري": ("تقرير", "ملخص", "توصيات", "نتائج", "الإجراءات"),
-    "مستند شؤون طلاب": ("الطالب", "الطلاب", "الفرقة", "القسم", "القيد", "النتيجة", "الرسوم"),
+    "مستند شؤون طلاب": ("طالب", "الطلاب", "الفرقة", "القسم", "القيد", "النتيجة", "الرسوم"),
     "محضر اجتماع": ("محضر", "اجتماع", "الحضور", "جدول الأعمال", "التوصيات"),
     "كشف بيانات": ("الاسم", "الرقم", "الرقم الجامعي", "المجموع", "التقدير"),
     "مستند مالي": ("رسوم", "مبلغ", "إجمالي", "خصم", "مدفوع", "متبقي", "جنيه"),
@@ -630,7 +630,7 @@ def render_docx_preview(path, title="معاينة المستند"):
     parts.append("</body></html>")
     return "".join(parts)
 
-def format_smart_document(source, destination, rtl=True, format_tables=True, convert_to_tables=False, style_profile="auto"):
+def format_smart_document(source, destination, rtl=True, format_tables=True, convert_to_tables=False, style_profile="auto", style_library_path=None):
     source = Path(source)
     destination = Path(destination)
     if source.suffix.lower() != ".docx":
@@ -651,7 +651,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     if style_profile.startswith("learned:"):
         from style_learning import get_learned_profile
         learned_name = style_profile.split(":", 1)[1]
-        profile = get_learned_profile(learned_name)
+        profile = get_learned_profile(learned_name, style_library_path)
     else:
         if style_profile not in STYLE_PROFILES:
             raise ValueError("قالب التنسيق المحدد غير معروف.")
