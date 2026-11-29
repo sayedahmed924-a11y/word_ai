@@ -98,7 +98,7 @@ def _shade(cell, fill):
     shd.set(qn("w:fill"), fill)
 
 
-def _borders(cell, color="C6D2DC"):
+def _borders(cell):
     tcpr = cell._tc.get_or_add_tcPr()
     borders = tcpr.first_child_found_in("w:tcBorders")
     if borders is None:
@@ -112,7 +112,7 @@ def _borders(cell, color="C6D2DC"):
             borders.append(el)
         el.set(qn("w:val"), "single")
         el.set(qn("w:sz"), "5")
-        el.set(qn("w:color"), str(color).lstrip("#").upper())
+        el.set(qn("w:color"), "C6D2DC")
 
 
 def _clean(text):
@@ -221,7 +221,7 @@ def convert_labeled_blocks(doc, rtl=True, minimum_rows=3, maximum_rows=15, profi
                 cells[0].text, cells[1].text = pair
                 for cell in cells:
                     cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
-                    _borders(cell, profile.get("table_border", "C6D2DC"))
+                    _borders(cell)
                     if row_index == 0:
                         _shade(cell, profile["table_fill"])
                     for paragraph in cell.paragraphs:
@@ -229,8 +229,7 @@ def convert_labeled_blocks(doc, rtl=True, minimum_rows=3, maximum_rows=15, profi
                             _set_rtl(paragraph)
                         for run in paragraph.runs:
                             _font(run, profile.get("table_font_size", 10), row_index == 0,
-                                  tuple(profile.get("table_header_text", profile["accent"])) if row_index == 0 else tuple(profile.get("body_color", (38,50,56))),
-                                  profile.get("font_name", "Arial"))
+                                  profile["accent"] if row_index == 0 else None, profile.get("font_name", "Arial"))
             for paragraph, _ in part:
                 paragraph._element.getparent().remove(paragraph._element)
             converted += len(part)
@@ -631,7 +630,7 @@ def render_docx_preview(path, title="معاينة المستند"):
     parts.append("</body></html>")
     return "".join(parts)
 
-def format_smart_document(source, destination, rtl=True, format_tables=True, convert_to_tables=False, style_profile="auto", style_library_path=None, tiny_color_db_path=None):
+def format_smart_document(source, destination, rtl=True, format_tables=True, convert_to_tables=False, style_profile="auto", style_library_path=None):
     source = Path(source)
     destination = Path(destination)
     if source.suffix.lower() != ".docx":
@@ -643,37 +642,44 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     before = _content_signature(doc)
     kind = _document_type(doc)
     semantic_prediction = None
-    tiny_color_selected = False
-    if style_profile == "tiny-ai":
-        # Optional 0.5B Arabic model classifies the document; rule-based fallback is immediate.
+    style_recommendation = None
+    if style_profile == "auto":
         try:
-            from tiny_model import classify_document_type
-            model_text = "\\n".join(
-                [p.text for p in doc.paragraphs] +
-                [cell.text for table in doc.tables for row in table.rows for cell in row.cells]
-            )[:2500]
-            model_kind = classify_document_type(model_text)
-            if model_kind:
-                kind = model_kind
-        except Exception:
-            pass
-        try:
-            from tiny_color_ai import select_style_profile
-            tiny_profile = select_style_profile(kind, db_path=tiny_color_db_path)
-        except Exception:
-            tiny_profile = None
-        if tiny_profile:
-            profile = tiny_profile
-            tiny_color_selected = True
-        else:
-            style_profile = "auto"
+            from style_learning import load_style_library
+            from style_recommender import get_recommended_profile
+            library = load_style_library(style_library_path)
+            style_recommendation, recommended = get_recommended_profile(
+                doc, library, document_type=kind, top_k=3,
+                library_path=style_library_path
+            )
+            if recommended:
+                style_profile = "learned:" + style_recommendation["selected_profile"]
+            else:
+                style_profile = {
+                    "محضر اجتماع": "minutes",
+                    "كشف بيانات": "data",
+                    "مستند مالي": "data",
+                    "تقرير إداري": "report",
+                }.get(kind, "official")
+        except Exception as exc:
+            style_recommendation = {
+                "selected_profile": None, "confidence": 0.0,
+                "needs_review": True, "ranked": [],
+                "reason": "تعذر تشغيل محرك توصية الأنماط: " + str(exc),
+            }
+            style_profile = {
+                "محضر اجتماع": "minutes",
+                "كشف بيانات": "data",
+                "مستند مالي": "data",
+                "تقرير إداري": "report",
+            }.get(kind, "official")
     if style_profile.startswith("learned:"):
         from style_learning import load_style_library
         from semantic_learning import predict_classifier
         learned_name = style_profile.split(":", 1)[1]
         library = load_style_library(style_library_path)
         learned_item = library.get(learned_name, {})
-        text_for_classification = "\n".join(
+        text_for_classification = "\\n".join(
             [p.text for p in doc.paragraphs] +
             [cell.text for table in doc.tables for row in table.rows for cell in row.cells]
         )[:12000]
@@ -692,9 +698,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             "مستند مالي": "data",
             "تقرير إداري": "report",
         }.get(kind, "official")
-    if tiny_color_selected:
-        pass
-    elif style_profile.startswith("learned:"):
+    if style_profile.startswith("learned:"):
         from style_learning import get_learned_profile
         learned_name = style_profile.split(":", 1)[1]
         profile = get_learned_profile(
@@ -704,6 +708,8 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         if style_profile not in STYLE_PROFILES:
             raise ValueError("قالب التنسيق المحدد غير معروف.")
         profile = STYLE_PROFILES[style_profile]
+    from feedback_learning import apply_learned_style_preferences, build_style_snapshot
+    profile, preference_report = apply_learned_style_preferences(profile)
     stats = {
         "paragraphs": len(doc.paragraphs),
         "headings": 0,
@@ -712,9 +718,14 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         "document_type": kind,
         "semantic_prediction": semantic_prediction,
         "style_profile": profile["label"],
-        "tiny_color_profile_id": profile.get("tiny_color_profile_id"),
         "matched_example": profile.get("matched_example"),
         "structure_match_score": profile.get("structure_match_score"),
+        "style_recommendation": style_recommendation,
+        "recommendation_confidence": profile.get("recommendation_confidence"),
+        "recommendation_ranked": profile.get("recommendation_ranked", []),
+        "profile_feedback": None,
+        "learned_preferences": preference_report,
+        "feedback_style_snapshot": build_style_snapshot(profile, rtl=rtl),
         "content_verified": False,
         "converted_paragraphs": 0,
         "warnings": [],
@@ -772,15 +783,13 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             stats["list_items"] += 1
             paragraph.paragraph_format.right_indent = Cm(0.35)
             for run in paragraph.runs:
-                _font(run, profile["font_size"], color=tuple(profile.get("body_color", (38,50,56))),
-                      font_name=profile.get("font_name", "Arial"))
+                _font(run, profile["font_size"], font_name=profile.get("font_name", "Arial"))
         else:
             align = profile.get("paragraph_align", "right")
             paragraph.alignment = {"center": WD_ALIGN_PARAGRAPH.CENTER, "left": WD_ALIGN_PARAGRAPH.LEFT,
                                    "justify": WD_ALIGN_PARAGRAPH.JUSTIFY}.get(align, WD_ALIGN_PARAGRAPH.RIGHT)
             for run in paragraph.runs:
-                _font(run, profile["font_size"], color=tuple(profile.get("body_color", (38,50,56))),
-                      font_name=profile.get("font_name", "Arial"))
+                _font(run, profile["font_size"], font_name=profile.get("font_name", "Arial"))
 
     if convert_to_tables:
         stats["converted_paragraphs"] = convert_labeled_blocks(doc, rtl=rtl, profile=profile)
@@ -795,7 +804,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             for row_index, row in enumerate(table.rows):
                 for cell in row.cells:
                     cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
-                    _borders(cell, profile.get("table_border", "C6D2DC"))
+                    _borders(cell)
                     if row_index == 0:
                         _shade(cell, profile["table_fill"])
                     for paragraph in cell.paragraphs:
@@ -804,8 +813,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
                         paragraph.paragraph_format.space_after = Pt(2)
                         for run in paragraph.runs:
                             _font(run, profile.get("table_font_size", 10), row_index == 0,
-                                  tuple(profile.get("table_header_text", profile["accent"])) if row_index == 0 else tuple(profile.get("body_color", (38,50,56))),
-                                  profile.get("font_name", "Arial"))
+                                  profile["accent"] if row_index == 0 else None, profile.get("font_name", "Arial"))
 
     # Add only a footer to an empty footer paragraph; never overwrite existing text.
     for section in doc.sections:
@@ -824,7 +832,13 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     )
     # Assess the candidate in memory before writing the final DOCX.
     from quality_assessment import evaluate_format_quality
+    from feedback_learning import get_profile_feedback_summary
     stats["quality_report"] = evaluate_format_quality(doc, profile, rtl=rtl)
+    stats["quality_report"]["learned_preferences"] = preference_report
+    feedback_profile_key = style_profile.split(":", 1)[1] if style_profile.startswith("learned:") else style_profile
+    stats["feedback_profile_key"] = feedback_profile_key
+    stats["profile_feedback"] = get_profile_feedback_summary(feedback_profile_key)
+    stats["quality_report"]["feedback_summary"] = stats["profile_feedback"]
     if stats["quality_report"]["score"] < 75:
         stats["warnings"].append(
             "تقييم جودة التنسيق أقل من 75/100؛ راجع توصيات الجودة قبل اعتماد الملف."
