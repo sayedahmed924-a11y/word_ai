@@ -9,6 +9,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from docx import Document
+from docx.text.paragraph import Paragraph
 
 
 def default_library_path():
@@ -39,6 +40,24 @@ def _rgb(run):
         return tuple(int(raw[i:i+2], 16) for i in (0, 2, 4)) if len(raw) >= 6 else None
     except Exception:
         return None
+
+
+def _docx_block_sequence(document):
+    """Return semantic top-level block order, preserving paragraph/table interleaving."""
+    sequence = []
+    body = document.element.body
+    for child in body.iterchildren():
+        tag = child.tag.rsplit("}", 1)[-1]
+        if tag == "p":
+            paragraph = Paragraph(child, document)
+            if not (paragraph.text or "").strip():
+                continue
+            style_name = (paragraph.style.name or "").lower()
+            sequence.append("H" if "heading" in style_name or "title" in style_name else
+                            "L" if "list" in style_name else "P")
+        elif tag == "tbl":
+            sequence.append("T")
+    return sequence[:120]
 
 
 def _docx_sample(path):
@@ -87,14 +106,7 @@ def _docx_sample(path):
     margins = [v.cm for v in (section.top_margin, section.bottom_margin, section.left_margin, section.right_margin) if v]
     body = sizes["body"] or [11]
     table_shapes = [f"{len(table.rows)}x{max((len(row.cells) for row in table.rows), default=0)}" for table in doc.tables]
-    block_sequence = []
-    for paragraph in doc.paragraphs:
-        if not _clean(paragraph.text):
-            continue
-        style_name = (paragraph.style.name or "").lower()
-        block_sequence.append("H" if "heading" in style_name or "title" in style_name else
-                              "L" if "list" in style_name else "P")
-    block_sequence.extend("T" for _ in doc.tables)
+    block_sequence = _docx_block_sequence(doc)
     section = doc.sections[0] if doc.sections else None
     header_text = sum(len(p.text) for sec in doc.sections for p in sec.header.paragraphs)
     footer_text = sum(len(p.text) for sec in doc.sections for p in sec.footer.paragraphs)
@@ -604,14 +616,7 @@ def _document_structure(document):
         len(cell.text) for table in tables for row in table.rows for cell in row.cells
     )
     table_shapes = [f"{len(table.rows)}x{max((len(row.cells) for row in table.rows), default=0)}" for table in tables]
-    block_sequence = []
-    for paragraph in document.paragraphs:
-        if not (paragraph.text or "").strip():
-            continue
-        style_name = (paragraph.style.name or "").lower()
-        block_sequence.append("H" if "heading" in style_name or "title" in style_name else
-                              "L" if "list" in style_name else "P")
-    block_sequence.extend("T" for _ in tables)
+    block_sequence = _docx_block_sequence(document)
     sections = list(document.sections)
     section = sections[0] if sections else None
     header_text = sum(len(p.text) for sec in sections for p in sec.header.paragraphs)
