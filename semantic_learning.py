@@ -134,7 +134,8 @@ def train_classifier(samples, epochs=20, seed=23):
         }
     return {"available":True,"algorithm":"supervised_deep_mlp","features":FEATURES,
             "hidden":list(HIDDEN),"labels":classes,"epochs":epochs,"sample_count":len(x),
-            "validation_count":len(validation),"validation_accuracy":validation_accuracy,\n            "confusion_matrix":confusion,"per_class_metrics":per_class,
+            "validation_count":len(validation),"validation_accuracy":validation_accuracy,
+            "confusion_matrix":confusion,"per_class_metrics":per_class,
             "loss":round(loss,6),"model":{"layers":layers}}
 
 def predict_classifier(payload, text):
