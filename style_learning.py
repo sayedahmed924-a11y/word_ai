@@ -398,6 +398,23 @@ def train_style_profile(paths, name, library_path=None):
         "samples": samples,
         "training_method": "statistical_style_imitation"
     }
+
+    # Train a compact deep denoising autoencoder on a bounded, representative subset.
+    from neural_style import train_neural_style
+    neural_samples = samples
+    if len(neural_samples) > 400:
+        step = (len(neural_samples) - 1) / 399
+        neural_samples = [neural_samples[round(i * step)] for i in range(400)]
+    neural = train_neural_style(neural_samples, epochs=40)
+    profile["neural_training"] = {
+        key: neural.get(key) for key in ("available", "algorithm", "sample_count", "epochs", "loss", "reason")
+        if key in neural
+    }
+    profile["neural_model"] = neural.get("model")
+    profile["neural_profile"] = neural.get("neural_profile")
+    if neural.get("available"):
+        profile["training_method"] = "deep_denoising_autoencoder_plus_statistical_features"
+
     path = library_path_obj
     path.parent.mkdir(parents=True, exist_ok=True)
     library = load_style_library(path)
@@ -411,23 +428,36 @@ def get_learned_profile(name, library_path=None):
     if name not in library:
         raise ValueError(f"لم يتم العثور على الأسلوب المدرّب: {name}")
     item = library[name]
+    neural = item.get("neural_profile") if item.get("neural_training", {}).get("available") else None
+    def learned(key, default, weight=0.35):
+        base = item.get(key, default)
+        candidate = neural.get(key) if neural else None
+        if candidate is None:
+            return base
+        if isinstance(base, (int, float)) and isinstance(candidate, (int, float)):
+            return round((1.0 - weight) * base + weight * candidate, 2)
+        if isinstance(base, list) and isinstance(candidate, list) and len(base) == len(candidate):
+            return [int(round((1.0 - weight) * a + weight * b)) for a, b in zip(base, candidate)]
+        return candidate if weight >= 0.5 else base
+
     return {
         "label": item.get("label", name),
-        "font_size": item.get("font_size", 11),
-        "title_size": item.get("title_size", 18),
-        "heading_size": item.get("heading_size", 14),
-        "space_after": item.get("space_after", 6),
-        "line_spacing": item.get("line_spacing", 1.15),
-        "margin": item.get("margin", 2.0),
-        "accent": tuple(item.get("accent", (31,78,121))),
-        "table_fill": item.get("table_fill", "DCEAF5"),
+        "font_size": learned("font_size", 11),
+        "title_size": learned("title_size", 18),
+        "heading_size": learned("heading_size", 14),
+        "space_after": learned("space_after", 6),
+        "line_spacing": learned("line_spacing", 1.15),
+        "margin": learned("margin", 2.0),
+        "accent": tuple(learned("accent", [31,78,121])),
+        "table_fill": learned("table_fill", "DCEAF5", 0.35),
         "font_name": item.get("font_name", "Arial"),
-        "table_font_size": item.get("table_font_size", 10),
-        "body_color": tuple(item.get("body_color", (38,50,56))),
-        "title_color": tuple(item.get("title_color", item.get("accent", (31,78,121)))),
-        "heading_color": tuple(item.get("heading_color", item.get("accent", (31,78,121)))),
-        "table_border": item.get("table_border", "C6D2DC"),
-        "title_align": item.get("title_align", "center"),
-        "heading_align": item.get("heading_align", "right"),
-        "paragraph_align": item.get("paragraph_align", "right")
+        "table_font_size": learned("table_font_size", 10),
+        "body_color": tuple(learned("body_color", [38,50,56])),
+        "title_color": tuple(learned("title_color", item.get("accent", [31,78,121]))),
+        "heading_color": tuple(learned("heading_color", item.get("accent", [31,78,121]))),
+        "table_border": learned("table_border", "C6D2DC", 0.35),
+        "title_align": learned("title_align", "center", 0.5),
+        "heading_align": learned("heading_align", "right", 0.5),
+        "paragraph_align": learned("paragraph_align", "right", 0.5),
+        "neural_training": item.get("neural_training", {"available": False})
     }
