@@ -645,6 +645,18 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     semantic_prediction = None
     tiny_color_selected = False
     if style_profile == "tiny-ai":
+        # Optional 0.5B Arabic model classifies the document; rule-based fallback is immediate.
+        try:
+            from tiny_model import classify_document_type
+            model_text = "\\n".join(
+                [p.text for p in doc.paragraphs] +
+                [cell.text for table in doc.tables for row in table.rows for cell in row.cells]
+            )[:2500]
+            model_kind = classify_document_type(model_text)
+            if model_kind:
+                kind = model_kind
+        except Exception:
+            pass
         try:
             from tiny_color_ai import select_style_profile
             tiny_profile = select_style_profile(kind, db_path=tiny_color_db_path)
