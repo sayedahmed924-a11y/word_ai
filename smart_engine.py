@@ -804,7 +804,8 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
                         paragraph.paragraph_format.space_after = Pt(2)
                         for run in paragraph.runs:
                             _font(run, profile.get("table_font_size", 10), row_index == 0,
-                                  profile["accent"] if row_index == 0 else None, profile.get("font_name", "Arial"))
+                                  tuple(profile.get("table_header_text", profile["accent"])) if row_index == 0 else tuple(profile.get("body_color", (38,50,56))),
+                                  profile.get("font_name", "Arial"))
 
     # Add only a footer to an empty footer paragraph; never overwrite existing text.
     for section in doc.sections:
