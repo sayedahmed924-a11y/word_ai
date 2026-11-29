@@ -480,7 +480,9 @@ def get_learned_profile(name, library_path=None, document_type=None):
     if document_type and document_type in item.get("document_profiles", {}):
         item.update(item["document_profiles"][document_type])
         item["label"] = item.get("label", name) + " — " + document_type
-    neural = item.get("neural_profile") if item.get("neural_training", {}).get("available") else None
+    neural = (item.get("neural_profile")
+              if not document_type and item.get("neural_training", {}).get("available")
+              else None)
     def learned(key, default, weight=0.35):
         base = item.get(key, default)
         candidate = neural.get(key) if neural else None
