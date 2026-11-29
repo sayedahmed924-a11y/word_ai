@@ -473,7 +473,7 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
         line_height = style.get("line-height", "").strip()
         if line_height:
             try:
-                if re.fullmatch(r"\\d+(?:\\.\\d+)?", line_height):
+                if re.fullmatch(r"\d+(?:\.\d+)?", line_height):
                     paragraph.paragraph_format.line_spacing = float(line_height)
                 else:
                     line_points = css_length(line_height)
