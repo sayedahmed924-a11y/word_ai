@@ -1,0 +1,71 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [feature/tiny-color-formatting-ai]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install application and build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install pyinstaller
+
+      - name: Compile project
+        run: python -m compileall -q .
+
+      - name: Build standalone GUI executable
+        run: >
+          pyinstaller --noconfirm --clean --onefile --windowed
+          --name WordAIFormatter
+          --collect-all PySide6
+          --hidden-import smart_engine
+          --hidden-import document_intelligence
+          --hidden-import style_learning
+          --hidden-import tiny_color_ai
+          --hidden-import tiny_model
+          --hidden-import docx
+          --hidden-import PIL
+          word_ai_formatter.py
+
+      - name: Package executable and instructions
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Copy-Item dist/WordAIFormatter.exe package/
+          @"
+          Word AI Formatter - Windows
+          ===========================
+          Run WordAIFormatter.exe on Windows 10/11 (64-bit).
+          The application works offline for normal Word formatting.
+          The optional Arabic mini model is not bundled. See TINY_COLOR_AI_AR.md
+          in the source repository if you want to install the optional model.
+          User templates and SQLite data are stored under Documents/WordAIFormatter.
+          "@ | Set-Content package/README.txt -Encoding UTF8
+          Compress-Archive -Path package/* -DestinationPath WordAIFormatter-Windows-x64.zip -Force
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WordAIFormatter-Windows-x64
+          path: WordAIFormatter-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30

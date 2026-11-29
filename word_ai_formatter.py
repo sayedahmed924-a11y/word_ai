@@ -137,6 +137,7 @@ class MainWindow(QMainWindow):
         self.profile.addItem("تقرير إداري", "report")
         self.profile.addItem("محضر اجتماع", "minutes")
         self.profile.addItem("كشف بيانات / مستند مالي", "data")
+        self.profile.addItem("ذكاء الألوان الصغير (يتعلم من HTML)", "tiny-ai")
         ol.addWidget(QLabel("قالب التنسيق:"))
         ol.addWidget(self.profile)
         layout.addWidget(opts)
@@ -182,8 +183,11 @@ class MainWindow(QMainWindow):
         self.train_btn.clicked.connect(self.train_from_examples)
         self.train_folder_btn = QPushButton("تدريب من مجلد HTML كامل")
         self.train_folder_btn.clicked.connect(self.train_from_html_folder)
+        self.tiny_color_btn = QPushButton("تعلم ألوان من HTML")
+        self.tiny_color_btn.clicked.connect(self.train_tiny_color_from_html)
         buttons.addWidget(self.train_btn)
         buttons.addWidget(self.train_folder_btn)
+        buttons.addWidget(self.tiny_color_btn)
         buttons.addWidget(self.run_btn)
         buttons.addWidget(self.open_btn)
         buttons.addWidget(self.preview_before_btn)
@@ -230,6 +234,52 @@ class MainWindow(QMainWindow):
                     self.profile.setCurrentIndex(index)
         except Exception as exc:
             self.status.setText(f"تعذر تحميل مكتبة الأنماط: {exc}")
+
+    def train_tiny_color_from_html(self):
+        from PySide6.QtWidgets import QInputDialog
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "اختر قوالب HTML المنسقة للتعلم", "",
+            "HTML (*.html *.htm);;All Files (*)"
+        )
+        if not paths:
+            return
+        name, ok = QInputDialog.getText(self, "اسم مكتبة الألوان", "اسم مجموعة القوالب:")
+        if not ok or not name.strip():
+            return
+        categories = [
+            "مستند عام", "تقرير إداري", "مستند شؤون طلاب", "محضر اجتماع",
+            "كشف بيانات", "مستند مالي", "خطاب رسمي"
+        ]
+        category, accepted = QInputDialog.getItem(
+            self, "نوع المستند", "اختر الفئة الأقرب لهذه القوالب:", categories, 0, False
+        )
+        if not accepted:
+            return
+        try:
+            from tiny_color_ai import learn_from_html, select_style_profile
+            result = learn_from_html(paths, name.strip(), document_type=category)
+            palette = result["profile"]
+            self.refresh_learned_profiles()
+            index = self.profile.findData("tiny-ai")
+            if index >= 0:
+                self.profile.setCurrentIndex(index)
+            self.report.setPlainText(
+                "تم تعلم نمط الألوان والتنسيق\n"
+                "------------------------------\n"
+                f"اسم المكتبة: {result['name']}\n"
+                f"نوع المستند: {result['document_type']}\n"
+                f"عدد قوالب HTML: {result['sample_count']}\n"
+                f"لون العنوان: {palette['title_color']}\n"
+                f"لون العناوين الفرعية: {palette['heading_color']}\n"
+                f"خلفية رأس الجدول: #{palette['table_fill']}\n"
+                f"لون الحدود: #{palette['table_border']}\n"
+                f"الخط: {palette['font_name']}\n"
+                + ("\n".join(result["errors"]) if result["errors"] else "")
+            )
+            self.status.setText("تم حفظ نمط الألوان محليًا. اختر ذكاء الألوان الصغير عند تنسيق Word.")
+            QMessageBox.information(self, "اكتمل التعلم", "تم حفظ نمط الألوان في قاعدة SQLite المحلية.")
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذر تعلم الألوان", str(exc))
 
     def train_from_examples(self):
         paths, _ = QFileDialog.getOpenFileNames(
@@ -416,6 +466,21 @@ class MainWindow(QMainWindow):
             self.preview_after_btn.setEnabled(True)
             self.open_html_btn.setEnabled(bool(self.last_html_output and Path(self.last_html_output).exists()))
             self.status.setText(f"اكتمل التنسيق: {destination}")
+            if stats.get("tiny_color_profile_id"):
+                from PySide6.QtWidgets import QMessageBox as FeedbackBox
+                answer = FeedbackBox.question(
+                    self, "تقييم قالب الألوان",
+                    "هل أعجبك تنسيق الألوان المستخدم؟\nنعم: نفضّل هذا القالب أكثر مستقبلًا.\nلا: نقلل فرصة اختياره.",
+                    FeedbackBox.Yes | FeedbackBox.No, FeedbackBox.Yes
+                )
+                try:
+                    from tiny_color_ai import record_style_feedback
+                    record_style_feedback(
+                        stats["tiny_color_profile_id"], stats["document_type"],
+                        answer == FeedbackBox.Yes
+                    )
+                except Exception:
+                    pass
             self.report.setPlainText(
                 f"نتيجة المعالجة\n"
                 f"-------------------------\n"
