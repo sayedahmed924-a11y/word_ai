@@ -479,7 +479,7 @@ def get_learned_profile(name, library_path=None, document_type=None):
     item = dict(library[name])
     if document_type and document_type in item.get("document_profiles", {}):
         item.update(item["document_profiles"][document_type])
-        item["label"] = item.get("label", name) + " — " + document_type
+        # Keep the library name stable; the predicted category is reported separately.
     neural = (item.get("neural_profile")
               if not document_type and item.get("neural_training", {}).get("available")
               else None)
