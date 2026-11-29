@@ -38,6 +38,12 @@ th { background-color: #dceaf5; color: #145078; font-weight: bold; }
             self.assertEqual(len(doc.tables), 1)
             self.assertEqual(doc.tables[0].cell(1, 0).text, "أحمد")
             self.assertEqual(doc.tables[0].cell(1, 1).text, "مدني")
+            header_shading = doc.tables[0].cell(0, 0)._tc.tcPr.find(
+                "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}shd"
+            )
+            self.assertEqual(header_shading.get(
+                "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}fill"
+            ), "DCEAF5")
             self.assertNotIn("MALICIOUS", "\\n".join(texts))
             self.assertEqual(result["tables"], 1)
             paragraph = next(p for p in doc.paragraphs if p.text.startswith("فقرة"))
