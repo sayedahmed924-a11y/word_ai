@@ -195,10 +195,15 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getOpenFileName(self, "اختيار مستند Word", "", "Word Documents (*.docx)")
         if path:
             self.source = path
+            self.last_output = None
+            self.last_analysis = None
             self.path.setText(path)
             self.run_btn.setEnabled(True)
             self.preview_before_btn.setEnabled(True)
+            self.preview_after_btn.setEnabled(False)
             self.analyze_btn.setEnabled(True)
+            self.suggestion_btn.setEnabled(False)
+            self.export_csv_btn.setEnabled(False)
             self.status.setText("تم اختيار الملف. اضغط تحليل وتنسيق.")
 
     def run_format(self):
