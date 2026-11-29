@@ -111,17 +111,30 @@ def train_classifier(samples, epochs=20, seed=23):
                 delta = prev_delta
         loss = total/len(x)
     correct = 0
+    confusion = [[0 for _ in classes] for _ in classes]
     for values, target in validation:
         current = values
         for li, layer in enumerate(layers):
             z = [sum(w*v for w,v in zip(row,current))+b for row,b in zip(layer["w"],layer["b"])]
             current = _softmax(z) if li == len(layers)-1 else [math.tanh(max(-10,min(10,v))) for v in z]
-        if max(range(len(current)), key=lambda i: current[i]) == target:
+        predicted = max(range(len(current)), key=lambda i: current[i])
+        confusion[target][predicted] += 1
+        if predicted == target:
             correct += 1
     validation_accuracy = round(correct / len(validation), 4) if validation else None
+    per_class = {}
+    for index, label in enumerate(classes):
+        true_positive = confusion[index][index]
+        support = sum(confusion[index])
+        predicted_count = sum(confusion[row][index] for row in range(len(classes)))
+        per_class[label] = {
+            "precision": round(true_positive / predicted_count, 4) if predicted_count else 0.0,
+            "recall": round(true_positive / support, 4) if support else 0.0,
+            "support": support,
+        }
     return {"available":True,"algorithm":"supervised_deep_mlp","features":FEATURES,
             "hidden":list(HIDDEN),"labels":classes,"epochs":epochs,"sample_count":len(x),
-            "validation_count":len(validation),"validation_accuracy":validation_accuracy,
+            "validation_count":len(validation),"validation_accuracy":validation_accuracy,\n            "confusion_matrix":confusion,"per_class_metrics":per_class,
             "loss":round(loss,6),"model":{"layers":layers}}
 
 def predict_classifier(payload, text):
