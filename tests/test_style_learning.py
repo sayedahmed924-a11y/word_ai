@@ -167,6 +167,26 @@ th { background-color: #DCEAF5; font-size: 12pt; }
             self.assertEqual(student_profile["font_size"], 12.0)
             self.assertEqual(finance_profile["font_size"], 11.0)
 
+    def test_semantic_classifier_reports_unseen_holdout_accuracy(self):
+        from semantic_learning import train_classifier
+        samples = []
+        for index in range(5):
+            samples.append({
+                "document_type": "مستند شؤون طلاب",
+                "training_text": f"اسم الطالب الرقم الجامعي الفرقة القسم نتيجة الطالب سجل {index}"
+            })
+            samples.append({
+                "document_type": "مستند مالي",
+                "training_text": f"رسوم توريد مبلغ إجمالي مدفوع متبقي جنيه حساب مالي {index}"
+            })
+        result = train_classifier(samples, epochs=20)
+        self.assertTrue(result["available"])
+        self.assertEqual(result["validation_count"], 2)
+        self.assertEqual(result["sample_count"], 8)
+        self.assertIsNotNone(result["validation_accuracy"])
+        self.assertGreaterEqual(result["validation_accuracy"], 0.0)
+        self.assertLessEqual(result["validation_accuracy"], 1.0)
+
     def test_html_training_reads_local_linked_stylesheet(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
