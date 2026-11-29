@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, "feature/**"]
   pull_request:
-    branches: [main, feature/smart-document-engine, feature/preview-and-safe-output, feature/document-style-profiles, feature/student-data-analysis, feature/table-student-audit, feature/student-record-reconstruction, feature/document-style-learning, feature/html-style-learning, feature/html-to-word-design-pipeline, feature/deep-neural-style-learning, feature/semantic-template-classifier]
+    branches: [main, feature/smart-document-engine, feature/preview-and-safe-output, feature/document-style-profiles, feature/student-data-analysis, feature/table-student-audit, feature/student-record-reconstruction, feature/document-style-learning, feature/html-style-learning, feature/html-to-word-design-pipeline, feature/deep-neural-style-learning, feature/semantic-template-classifier, feature/nearest-style-recommender]
 
 jobs:
   test-and-build:
