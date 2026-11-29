@@ -30,7 +30,13 @@ def _median(values, fallback):
 def _rgb(run):
     try:
         value = run.font.color.rgb
-        return tuple(int(value[i:i+2], 16) for i in (0, 2, 4)) if value else None
+        if value is None:
+            return None
+        # python-docx exposes RGBColor as a tuple-like value, not a hex string.
+        if isinstance(value, (tuple, list)):
+            return tuple(int(channel) for channel in value[:3])
+        raw = str(value).strip().lstrip("#")
+        return tuple(int(raw[i:i+2], 16) for i in (0, 2, 4)) if len(raw) >= 6 else None
     except Exception:
         return None
 
