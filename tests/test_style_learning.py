@@ -115,11 +115,11 @@ class StyleLearningTests(unittest.TestCase):
             )
             distant_document = Document()
             distant_document.add_heading("ملف مختلف تمامًا", level=1)
-            for i in range(80):
+            for i in range(300):
                 distant_document.add_paragraph(
                     f"محتوى طويل مختلف رقم {i} " + ("تفاصيل إضافية " * 8)
                 )
-            for _ in range(20):
+            for _ in range(100):
                 distant_document.add_table(rows=4, cols=3)
             selected = get_learned_profile(
                 "ملف الثقة", library, "تقرير إداري", distant_document
