@@ -1,0 +1,36 @@
+name: Windows tests and EXE build
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main, feature/smart-document-engine, feature/preview-and-safe-output, feature/document-style-profiles, feature/student-data-analysis, feature/table-student-audit, feature/student-record-reconstruction, feature/document-style-learning, feature/html-style-learning]
+
+jobs:
+  test-and-build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+      - name: Build desktop executable
+        run: pyinstaller --noconfirm --clean --windowed --onedir --name WordAIFormatter --collect-all PySide6 word_ai_formatter.py
+      - name: Package EXE
+        run: Compress-Archive -Path dist/WordAIFormatter -DestinationPath WordAIFormatter-Windows.zip
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WordAIFormatter-Windows
+          path: WordAIFormatter-Windows.zip
+          if-no-files-found: error

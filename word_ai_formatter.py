@@ -1,5 +1,5 @@
 
-import sys, re, shutil
+import sys, re, shutil, webbrowser, tempfile, csv
 from pathlib import Path
 from datetime import datetime
 
@@ -14,14 +14,14 @@ try:
     from PySide6.QtWidgets import (
         QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
         QLabel, QPushButton, QFileDialog, QLineEdit, QTextEdit, QProgressBar,
-        QMessageBox, QGroupBox, QCheckBox
+        QMessageBox, QGroupBox, QCheckBox, QComboBox
     )
     from PySide6.QtCore import Qt
 except ImportError:
     print("PySide6 is not installed. Run: pip install -r requirements.txt")
     raise
 
-APP_NAME = "Word AI Formatter - Offline"
+APP_NAME = "Word AI Formatter - Offline 2.0"
 
 def set_cell_shading(cell, fill="DCE6F1"):
     tcPr = cell._tc.get_or_add_tcPr()
@@ -85,87 +85,9 @@ def is_heading(text):
 def is_list_item(text):
     return bool(re.match(r"^\s*([•●▪\-–]|\d+[\.\)]|[٠-٩]+[\.\)])\s+", text))
 
-def format_document(source, destination, rtl=True, tables=True):
-    doc = Document(source)
-    stats = {"paragraphs": len(doc.paragraphs), "headings": 0, "tables": len(doc.tables), "list_items": 0}
-    section = doc.sections[0] if doc.sections else None
-    if section:
-        section.top_margin = Cm(2.0)
-        section.bottom_margin = Cm(2.0)
-        section.left_margin = Cm(2.0)
-        section.right_margin = Cm(2.0)
-
-    # Base styles
-    for style_name in ("Normal", "Body Text"):
-        try:
-            st = doc.styles[style_name]
-            st.font.name = "Arial"
-            st._element.rPr.rFonts.set(qn("w:eastAsia"), "Arial")
-            st.font.size = Pt(12)
-        except Exception:
-            pass
-
-    for p in doc.paragraphs:
-        text = p.text.strip()
-        if rtl:
-            set_paragraph_rtl(p)
-        p.paragraph_format.space_after = Pt(6)
-        p.paragraph_format.line_spacing = 1.15
-        if not text:
-            continue
-        if is_heading(text):
-            stats["headings"] += 1
-            p.paragraph_format.space_before = Pt(12)
-            p.paragraph_format.space_after = Pt(7)
-            p.paragraph_format.keep_with_next = True
-            for run in p.runs:
-                set_run_font(run, size=15, bold=True, color=(31, 78, 121))
-        elif is_list_item(text):
-            stats["list_items"] += 1
-            p.paragraph_format.right_indent = Cm(0.35)
-            for run in p.runs:
-                set_run_font(run, size=11)
-        else:
-            for run in p.runs:
-                set_run_font(run, size=12)
-        # preserve existing emphasis where possible; only set font properties
-
-    if tables:
-        for table in doc.tables:
-            table.alignment = WD_TABLE_ALIGNMENT.CENTER
-            table.style = "Table Grid"
-            for ri, row in enumerate(table.rows):
-                for cell in row.cells:
-                    cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
-                    set_cell_border(cell)
-                    if ri == 0:
-                        set_cell_shading(cell, "D9EAF7")
-                    for p in cell.paragraphs:
-                        if rtl:
-                            set_paragraph_rtl(p)
-                        p.paragraph_format.space_after = Pt(3)
-                        for run in p.runs:
-                            set_run_font(run, size=10.5, bold=(ri == 0),
-                                         color=(31, 78, 121) if ri == 0 else None)
-
-    # Header / footer, without deleting existing text
-    for sec in doc.sections:
-        if sec.header and not any(p.text.strip() for p in sec.header.paragraphs):
-            hp = sec.header.paragraphs[0]
-            hp.text = "مستند منسق بواسطة Word AI Formatter"
-            if rtl: set_paragraph_rtl(hp)
-            for r in hp.runs: set_run_font(r, size=9, color=(100, 100, 100))
-        if sec.footer:
-            fp = sec.footer.paragraphs[0]
-            if not fp.text.strip():
-                fp.text = "نسخة منسقة — يُرجى مراجعة البيانات قبل الاعتماد"
-                if rtl: set_paragraph_rtl(fp)
-                for r in fp.runs: set_run_font(r, size=8, color=(120, 120, 120))
-
-    doc.core_properties.title = doc.core_properties.title or "مستند منسق"
-    doc.core_properties.comments = "تم تنسيق المستند آليًا مع الحفاظ على النصوص الأصلية قدر الإمكان."
-    doc.save(destination)
-    return stats
+def format_document(source, destination, rtl=True, tables=True, convert_to_tables=False, style_profile="auto"):
+    from smart_engine import format_smart_document
+    return format_smart_document(source, destination, rtl=rtl, format_tables=tables, convert_to_tables=convert_to_tables, style_profile=style_profile)
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -204,12 +126,24 @@ class MainWindow(QMainWindow):
         self.rtl.setChecked(True)
         self.tables = QCheckBox("تنسيق الجداول")
         self.tables.setChecked(True)
+        self.convert_tables = QCheckBox("تحويل مجموعات (عنوان: قيمة) الواضحة إلى جداول")
+        self.convert_tables.setChecked(False)
         ol.addWidget(self.rtl)
         ol.addWidget(self.tables)
+        ol.addWidget(self.convert_tables)
+        self.profile = QComboBox()
+        self.profile.addItem("اختيار تلقائي حسب نوع المستند", "auto")
+        self.profile.addItem("مستند رسمي", "official")
+        self.profile.addItem("تقرير إداري", "report")
+        self.profile.addItem("محضر اجتماع", "minutes")
+        self.profile.addItem("كشف بيانات / مستند مالي", "data")
+        ol.addWidget(QLabel("قالب التنسيق:"))
+        ol.addWidget(self.profile)
         layout.addWidget(opts)
 
         self.status = QLabel("جاهز — اختر ملف DOCX للبدء.")
         self.status.setStyleSheet("padding:8px;background:#eef3f7;border-radius:5px")
+        self.refresh_learned_profiles()
         layout.addWidget(self.status)
         self.progress = QProgressBar()
         self.progress.setValue(0)
@@ -221,8 +155,35 @@ class MainWindow(QMainWindow):
         self.run_btn.clicked.connect(self.run_format)
         self.open_btn = QPushButton("فتح مجلد الناتج")
         self.open_btn.clicked.connect(self.open_output_folder)
+        self.preview_before_btn = QPushButton("معاينة الأصل")
+        self.preview_before_btn.setEnabled(False)
+        self.preview_before_btn.clicked.connect(self.preview_original)
+        self.preview_after_btn = QPushButton("معاينة الناتج")
+        self.preview_after_btn.setEnabled(False)
+        self.preview_after_btn.clicked.connect(self.preview_formatted)
+        self.analyze_btn = QPushButton("تحليل البيانات واقتراح جدول")
+        self.analyze_btn.setEnabled(False)
+        self.analyze_btn.clicked.connect(self.analyze_structure)
+        self.suggestion_btn = QPushButton("إنشاء نسخة مقترحة")
+        self.suggestion_btn.setEnabled(False)
+        self.suggestion_btn.clicked.connect(self.create_suggestion)
+        self.export_csv_btn = QPushButton("تصدير النتائج إلى CSV")
+        self.export_csv_btn.setEnabled(False)
+        self.export_csv_btn.clicked.connect(self.export_analysis_csv)
+        self.rebuild_btn = QPushButton("مراجعة وإعادة بناء المستند")
+        self.rebuild_btn.setEnabled(False)
+        self.rebuild_btn.clicked.connect(self.review_and_rebuild)
+        self.train_btn = QPushButton("تدريب من نماذج Word / HTML")
+        self.train_btn.clicked.connect(self.train_from_examples)
+        buttons.addWidget(self.train_btn)
         buttons.addWidget(self.run_btn)
         buttons.addWidget(self.open_btn)
+        buttons.addWidget(self.preview_before_btn)
+        buttons.addWidget(self.preview_after_btn)
+        buttons.addWidget(self.analyze_btn)
+        buttons.addWidget(self.suggestion_btn)
+        buttons.addWidget(self.export_csv_btn)
+        buttons.addWidget(self.rebuild_btn)
         layout.addLayout(buttons)
 
         layout.addWidget(QLabel("تقرير التحليل"))
@@ -230,18 +191,95 @@ class MainWindow(QMainWindow):
         self.report.setReadOnly(True)
         self.report.setPlaceholderText("سيظهر هنا ملخص المستند بعد التنسيق.")
         layout.addWidget(self.report, 1)
+        self.last_output = None
+        self.last_analysis = None
 
-        note = QLabel("تنبيه: النسخة الأولى تنسق النصوص والجداول الموجودة وتحافظ على محتواها. راجع الملف الناتج قبل استخدامه رسميًا.")
+        note = QLabel("تنبيه: تحويل الفقرات إلى جداول اختياري ويعمل فقط مع مجموعات واضحة بصيغة (عنوان: قيمة). راجع الملف الناتج قبل استخدامه رسميًا.")
         note.setWordWrap(True)
         note.setStyleSheet("color:#805b20;padding:8px")
         layout.addWidget(note)
+
+
+    def refresh_learned_profiles(self):
+        try:
+            from style_learning import load_style_library
+            current = self.profile.currentData() if hasattr(self, "profile") else None
+            library = load_style_library()
+            for index in range(self.profile.count() - 1, -1, -1):
+                if str(self.profile.itemData(index)).startswith("learned:"):
+                    self.profile.removeItem(index)
+            for name, profile in sorted(library.items()):
+                self.profile.addItem(
+                    f"أسلوب متعلم: {profile.get('label', name)} ({profile.get('sample_count', 0)} نموذج)",
+                    "learned:" + name
+                )
+            if current:
+                index = self.profile.findData(current)
+                if index >= 0:
+                    self.profile.setCurrentIndex(index)
+        except Exception as exc:
+            self.status.setText(f"تعذر تحميل مكتبة الأنماط: {exc}")
+
+    def train_from_examples(self):
+        from PySide6.QtWidgets import QInputDialog
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "اختر نماذج Word أو HTML المنسقة للتدريب", "",
+            "نماذج المستندات (*.docx *.html *.htm);;Word (*.docx);;HTML (*.html *.htm);;All Files (*)"
+        )
+        if not paths:
+            return
+        name, accepted = QInputDialog.getText(
+            self, "اسم أسلوب التنسيق", "اكتب اسمًا للأسلوب الجديد (مثال: خطابات شؤون الطلاب):"
+        )
+        if not accepted or not name.strip():
+            return
+        try:
+            from style_learning import train_style_profile
+            self.status.setText("جارٍ تحليل نماذج Word واستخراج أنماط التنسيق...")
+            QApplication.processEvents()
+            profile = train_style_profile(paths, name.strip())
+            self.refresh_learned_profiles()
+            index = self.profile.findData("learned:" + name.strip())
+            if index >= 0:
+                self.profile.setCurrentIndex(index)
+            self.report.setPlainText(
+                "اكتمل التدريب بالأمثلة\n"
+                "-------------------------\n"
+                f"اسم الأسلوب: {profile['label']}\n"
+                f"عدد النماذج المقبولة: {profile['sample_count']}\n"
+                f"مصادر التدريب: {profile.get('source_types', {})}\n"
+                f"الخط: {profile['font_name']}\n"
+                f"حجم النص: {profile['font_size']}\n"
+                f"حجم العنوان: {profile['title_size']}\n"
+                f"حجم العناوين الفرعية: {profile['heading_size']}\n"
+                f"الهوامش: {profile['margin']} سم\n"
+                f"اللون الرئيسي: {profile['accent']}\n"
+                f"توزيع أنواع النماذج: {profile['document_types']}\n\n"
+                "تم حفظ الأسلوب محليًا في مكتبة Word AI. يمكنك اختياره لاحقًا من قائمة القوالب."
+            )
+            self.status.setText("تم حفظ أسلوب التنسيق المتعلم بنجاح.")
+            QMessageBox.information(
+                self, "اكتمل التدريب",
+                f"تم تحليل {profile['sample_count']} نموذج وحفظ الأسلوب: {profile['label']}"
+            )
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذر التدريب", str(exc))
+            self.status.setText("تعذر إنشاء أسلوب من النماذج المحددة.")
 
     def choose_file(self):
         path, _ = QFileDialog.getOpenFileName(self, "اختيار مستند Word", "", "Word Documents (*.docx)")
         if path:
             self.source = path
+            self.last_output = None
+            self.last_analysis = None
             self.path.setText(path)
             self.run_btn.setEnabled(True)
+            self.preview_before_btn.setEnabled(True)
+            self.preview_after_btn.setEnabled(False)
+            self.analyze_btn.setEnabled(True)
+            self.suggestion_btn.setEnabled(False)
+            self.export_csv_btn.setEnabled(False)
+            self.rebuild_btn.setEnabled(False)
             self.status.setText("تم اختيار الملف. اضغط تحليل وتنسيق.")
 
     def run_format(self):
@@ -252,11 +290,14 @@ class MainWindow(QMainWindow):
             src = Path(self.source)
             out_dir = src.parent / "WordAI_Output"
             out_dir.mkdir(exist_ok=True)
-            destination = out_dir / f"{src.stem}_formatted.docx"
+            from smart_engine import unique_output_path
+            destination = unique_output_path(out_dir, src.stem)
             self.status.setText("جارٍ تحليل المستند وتنسيقه...")
             QApplication.processEvents()
-            stats = format_document(self.source, destination, self.rtl.isChecked(), self.tables.isChecked())
+            stats = format_document(self.source, destination, self.rtl.isChecked(), self.tables.isChecked(), self.convert_tables.isChecked(), self.profile.currentData())
             self.progress.setValue(100)
+            self.last_output = str(destination)
+            self.preview_after_btn.setEnabled(True)
             self.status.setText(f"اكتمل التنسيق: {destination}")
             self.report.setPlainText(
                 f"نتيجة المعالجة\n"
@@ -264,16 +305,173 @@ class MainWindow(QMainWindow):
                 f"الفقرات: {stats['paragraphs']}\n"
                 f"العناوين التي تم التعرف عليها: {stats['headings']}\n"
                 f"الجداول: {stats['tables']}\n"
-                f"العناصر الشبيهة بالقوائم: {stats['list_items']}\n\n"
+                f"العناصر الشبيهة بالقوائم: {stats['list_items']}\n"
+                f"الفقرات المحولة إلى جداول: {stats['converted_paragraphs']}\n"
+                f"نوع المستند المتوقع: {stats['document_type']}\n"
+                f"قالب التنسيق: {stats['style_profile']}\n"
+                f"مقارنة النص بعد الحفظ: {'مطابق' if stats['content_verified'] else 'يحتاج مراجعة'}\n\n"
                 f"ملف الناتج:\n{destination}\n\n"
-                "ملاحظة: لم يتم حذف الفقرات أو إعادة كتابة الأسماء والأرقام. "
-                "التعرف على العناوين في هذه النسخة يعتمد على قواعد محلية خفيفة."
+                "ملاحظات المحرك:\n" + "\n".join(stats["warnings"]) + "\n\n"
+                "لم تتم إعادة كتابة الأسماء أو الأرقام."
             )
             QMessageBox.information(self, "اكتمل", f"تم إنشاء الملف:\n{destination}")
         except Exception as e:
             self.progress.setValue(0)
             QMessageBox.critical(self, "خطأ", f"تعذر تنسيق الملف:\n{e}")
             self.status.setText("حدث خطأ أثناء المعالجة.")
+
+
+
+    def analyze_structure(self):
+        if not self.source:
+            return
+        try:
+            from smart_engine import analyze_document_structure, render_suggestion_preview
+            self.status.setText("جارٍ تحليل حقول المستند...")
+            QApplication.processEvents()
+            self.last_analysis = analyze_document_structure(self.source)
+            preview_dir = Path(tempfile.gettempdir()) / "WordAIFormatterPreview"
+            preview_dir.mkdir(exist_ok=True)
+            html_path = preview_dir / "suggested-structure.html"
+            html_path.write_text(render_suggestion_preview(self.last_analysis), encoding="utf-8")
+            webbrowser.open(html_path.resolve().as_uri())
+            self.suggestion_btn.setEnabled(bool(self.last_analysis["records"]))
+            self.export_csv_btn.setEnabled(bool(self.last_analysis["records"]))
+            self.rebuild_btn.setEnabled(bool(self.last_analysis["records"]))
+            self.report.setPlainText(
+                "تحليل بنية المستند\n"
+                "-------------------------\n"
+                f"نوع المستند: {self.last_analysis['document_type']}\n"
+                f"مجموعات البيانات المرشحة: {self.last_analysis['candidate_count']}\n"
+                f"سجلات من الفقرات: {self.last_analysis['paragraph_record_count']}\n"
+                f"سجلات من الجداول: {self.last_analysis['table_record_count']}\n"
+                f"تكرارات محتملة: {self.last_analysis['duplicate_count']}\n"
+                f"سجلات بها حقول ناقصة: {self.last_analysis['records_with_missing_fields']}\n"
+                f"الحقول المكتشفة: {', '.join(self.last_analysis['headers']) or 'لا توجد'}\n\n"
+                "الملاحظات:\n" + "\n".join(self.last_analysis["warnings"])
+            )
+            self.status.setText("اكتمل التحليل. راجع الاقتراح في المتصفح قبل إنشاء النسخة.")
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذر تحليل المستند", str(exc))
+
+
+
+    def review_and_rebuild(self):
+        if not self.last_analysis or not self.last_analysis.get("records"):
+            return
+        try:
+            from PySide6.QtWidgets import QDialog, QTableWidget, QTableWidgetItem, QVBoxLayout, QDialogButtonBox
+            from smart_engine import create_rebuilt_document, unique_output_path
+            headers = list(self.last_analysis["headers"])
+            records = self.last_analysis["records"]
+            dialog = QDialog(self)
+            dialog.setWindowTitle("مراجعة بيانات الطلاب قبل إعادة البناء")
+            dialog.resize(1050, 620)
+            layout = QVBoxLayout(dialog)
+            note = QLabel("راجع القيم وعدّل الخلايا مباشرة قبل إنشاء المستند الجديد. لا يتم تعديل ملف المصدر.")
+            note.setWordWrap(True)
+            layout.addWidget(note)
+            grid = QTableWidget(len(records), len(headers))
+            grid.setHorizontalHeaderLabels(headers)
+            grid.setLayoutDirection(Qt.RightToLeft)
+            for row_index, record in enumerate(records):
+                for col_index, header in enumerate(headers):
+                    value = str(record.get("fields", {}).get(header, ""))
+                    item = QTableWidgetItem(value)
+                    grid.setItem(row_index, col_index, item)
+            grid.resizeColumnsToContents()
+            layout.addWidget(grid, 1)
+            controls = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+            controls.button(QDialogButtonBox.Save).setText("اعتماد المراجعة وإنشاء Word")
+            controls.button(QDialogButtonBox.Cancel).setText("إلغاء")
+            controls.accepted.connect(dialog.accept)
+            controls.rejected.connect(dialog.reject)
+            layout.addWidget(controls)
+            if dialog.exec() != QDialog.Accepted:
+                return
+
+            reviewed = {
+                "headers": headers,
+                "records": [
+                    {"fields": {
+                        header: (grid.item(row_index, col_index).text()
+                                 if grid.item(row_index, col_index) else "")
+                        for col_index, header in enumerate(headers)
+                    }}
+                    for row_index in range(len(records))
+                ],
+            }
+            out_dir = Path(self.source).parent / "WordAI_Output"
+            destination = unique_output_path(out_dir, Path(self.source).stem + "_rebuilt")
+            result = create_rebuilt_document(destination, reviewed, Path(self.source).name)
+            self.last_output = result["path"]
+            self.preview_after_btn.setEnabled(True)
+            self.status.setText("تم إنشاء المستند الجديد من البيانات التي راجعتها.")
+            QMessageBox.information(
+                self, "اكتملت إعادة البناء",
+                f"عدد السجلات: {result['records']}\nعدد الحقول: {result['headers']}\nالملف: {result['path']}"
+            )
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذرت إعادة بناء المستند", str(exc))
+
+    def export_analysis_csv(self):
+        if not self.last_analysis or not self.last_analysis.get("records"):
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "تصدير بيانات الطلاب", "student_analysis.csv", "CSV Files (*.csv)"
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".csv"):
+            path += ".csv"
+        try:
+            headers = self.last_analysis["headers"]
+            with open(path, "w", newline="", encoding="utf-8-sig") as handle:
+                writer = csv.DictWriter(handle, fieldnames=headers, extrasaction="ignore")
+                writer.writeheader()
+                for record in self.last_analysis["records"]:
+                    writer.writerow(record["fields"])
+            QMessageBox.information(self, "اكتمل التصدير", f"تم حفظ {len(self.last_analysis['records'])} سجلًا:\n{path}")
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذر التصدير", str(exc))
+
+    def create_suggestion(self):
+        if not self.source or not self.last_analysis:
+            return
+        try:
+            from smart_engine import create_suggestion_copy, unique_output_path
+            out_dir = Path(self.source).parent / "WordAI_Output"
+            candidate = unique_output_path(out_dir, Path(self.source).stem + "_suggestion")
+            result = create_suggestion_copy(self.source, candidate, self.last_analysis)
+            self.status.setText("تم إنشاء نسخة الاقتراح دون تغيير الملف الأصلي.")
+            QMessageBox.information(
+                self, "اكتمل إنشاء الاقتراح",
+                f"عدد السجلات: {result['records']}\nالحقول: {result['headers']}\nالملف: {result['path']}"
+            )
+            self.last_output = result["path"]
+            self.preview_after_btn.setEnabled(True)
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذر إنشاء الاقتراح", str(exc))
+
+    def _show_preview(self, path, title):
+        if not path or not Path(path).exists():
+            QMessageBox.warning(self, "المعاينة", "لم يتم العثور على ملف صالح للمعاينة.")
+            return
+        try:
+            from smart_engine import render_docx_preview
+            preview_dir = Path(tempfile.gettempdir()) / "WordAIFormatterPreview"
+            preview_dir.mkdir(exist_ok=True)
+            html_path = preview_dir / (("original" if title == "معاينة المستند الأصلي" else "formatted") + ".html")
+            html_path.write_text(render_docx_preview(path, title), encoding="utf-8")
+            webbrowser.open(html_path.resolve().as_uri())
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذر عرض المعاينة", str(exc))
+
+    def preview_original(self):
+        self._show_preview(self.source, "معاينة المستند الأصلي")
+
+    def preview_formatted(self):
+        self._show_preview(self.last_output, "معاينة المستند الناتج")
 
     def open_output_folder(self):
         if self.source:
