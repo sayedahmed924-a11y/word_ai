@@ -103,6 +103,41 @@ th { background-color: #dceaf5; color: #145078; font-weight: bold; }
             self.assertEqual(str(imported_run.font.color.rgb), "BE141E")
             self.assertEqual(result.tables[0].cell(0, 0).text, "الاسم")
 
+    def test_word_html_roundtrip_keeps_embedded_image(self):
+        import base64
+        from io import BytesIO
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            png = base64.b64decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/"
+                "l9sAAAAASUVORK5CYII="
+            )
+            original = root / "picture.docx"
+            html = root / "picture.html"
+            rebuilt = root / "picture_rebuilt.docx"
+            doc = Document()
+            doc.add_paragraph("قبل الصورة")
+            doc.add_picture(BytesIO(png))
+            doc.add_paragraph("بعد الصورة")
+            doc.save(original)
+            profile = {
+                "accent": (31, 78, 121), "body_color": (38, 50, 56),
+                "title_color": (31, 78, 121), "heading_color": (31, 78, 121),
+                "table_border": "C6D2DC", "table_fill": "DCEAF5",
+                "font_name": "Arial", "font_size": 11, "title_size": 18,
+                "heading_size": 14, "space_after": 6, "line_spacing": 1.15,
+                "margin": 2.0, "table_font_size": 10,
+            }
+            export_docx_as_styled_html(original, html, profile)
+            markup = html.read_text(encoding="utf-8")
+            self.assertIn("data:image/png;base64,", markup)
+            import_styled_html_to_docx(html, rebuilt)
+            result = Document(rebuilt)
+            pictures = sum(len(p._p.xpath(".//w:drawing")) for p in result.paragraphs)
+            self.assertEqual(pictures, 1)
+            self.assertIn("قبل الصورة", [p.text for p in result.paragraphs])
+            self.assertIn("بعد الصورة", [p.text for p in result.paragraphs])
+
     def test_imports_local_and_embedded_raster_images_safely(self):
         import base64
         with tempfile.TemporaryDirectory() as tmp:
