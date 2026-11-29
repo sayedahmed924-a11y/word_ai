@@ -8,6 +8,7 @@ import re
 FEATURES = 192
 HIDDEN = (96, 48)
 MIN_PER_CLASS = 2
+MAX_PER_CLASS = 32
 LABELS = (
     "تقرير إداري", "مستند شؤون طلاب", "محضر اجتماع",
     "كشف بيانات", "مستند مالي", "خطاب رسمي", "مستند عام",
@@ -47,7 +48,7 @@ def _softmax(values):
     total = sum(exps) or 1.0
     return [x/total for x in exps]
 
-def train_classifier(samples, epochs=35, seed=23):
+def train_classifier(samples, epochs=20, seed=23):
     grouped = {}
     for sample in samples:
         label = sample.get("document_type")
@@ -57,7 +58,15 @@ def train_classifier(samples, epochs=35, seed=23):
     classes = [label for label, rows in grouped.items() if len(rows) >= MIN_PER_CLASS and label != "مستند عام"]
     if len(classes) < 2:
         return {"available": False, "reason": "يلزم نموذجان نصيان على الأقل لكل فئة، وفئتان مختلفتان على الأقل.", "sample_count": sum(map(len, grouped.values()))}
-    x = [(text_vector(text), classes.index(label)) for label in classes for text in grouped[label]]
+    # Bound work on 4GB PCs and avoid one large category dominating training.
+    balanced = []
+    for label in classes:
+        rows = grouped[label]
+        if len(rows) > MAX_PER_CLASS:
+            step = (len(rows) - 1) / (MAX_PER_CLASS - 1)
+            rows = [rows[round(i * step)] for i in range(MAX_PER_CLASS)]
+        balanced.extend((text_vector(text), classes.index(label)) for text in rows)
+    x = balanced
     rng = random.Random(seed)
     dims = (FEATURES,) + HIDDEN + (len(classes),)
     layers = []
