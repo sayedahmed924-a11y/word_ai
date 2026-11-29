@@ -447,7 +447,7 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
                 section.left_margin = section.right_margin = Pt(margin)
 
     def apply_paragraph_style(paragraph, tag, style, level=0):
-        align = style.get("text-align", "")
+        align = style.get("text-align", "").lower()
         paragraph.alignment = {"right": WD_ALIGN_PARAGRAPH.RIGHT,
                                "left": WD_ALIGN_PARAGRAPH.LEFT,
                                "center": WD_ALIGN_PARAGRAPH.CENTER,
