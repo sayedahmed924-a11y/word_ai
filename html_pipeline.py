@@ -314,6 +314,7 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
             return None
         payload = None
         mime = ""
+        image_style = declarations(attrs.get("style", ""))
         try:
             if src.lower().startswith("data:"):
                 header, encoded = src.split(",", 1)
@@ -344,7 +345,8 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
             if not payload or len(payload) > 8 * 1024 * 1024:
                 warnings.append("تم تجاهل صورة فارغة أو يتجاوز حجمها 8 ميجابايت.")
                 return None
-            return {"data": payload, "mime": mime, "attrs": attrs}
+            return {"data": payload, "mime": mime, "attrs": attrs,
+                    "style": image_style}
         except (OSError, ValueError, binascii.Error) as exc:
             warnings.append("تعذر قراءة صورة: " + str(exc))
             return None
@@ -554,8 +556,8 @@ def import_styled_html_to_docx(html_path, docx_path, rtl=True):
                 stream = io.BytesIO(image["data"])
                 run = paragraph.add_run()
                 attrs = image.get("attrs", {})
-                width_value = attrs.get("width") or item.get("style", {}).get("width")
-                height_value = attrs.get("height") or item.get("style", {}).get("height")
+                width_value = attrs.get("width") or image.get("style", {}).get("width") or item.get("style", {}).get("width")
+                height_value = attrs.get("height") or image.get("style", {}).get("height") or item.get("style", {}).get("height")
                 width_pt = css_length(width_value)
                 height_pt = css_length(height_value)
                 if width_pt and height_pt:
