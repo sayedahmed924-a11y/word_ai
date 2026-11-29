@@ -58,16 +58,26 @@ def train_classifier(samples, epochs=20, seed=23):
     classes = [label for label, rows in grouped.items() if len(rows) >= MIN_PER_CLASS and label != "مستند عام"]
     if len(classes) < 2:
         return {"available": False, "reason": "يلزم نموذجان نصيان على الأقل لكل فئة، وفئتان مختلفتان على الأقل.", "sample_count": sum(map(len, grouped.values()))}
-    # Bound work on 4GB PCs and avoid one large category dominating training.
-    balanced = []
-    for label in classes:
-        rows = grouped[label]
-        if len(rows) > MAX_PER_CLASS:
-            step = (len(rows) - 1) / (MAX_PER_CLASS - 1)
-            rows = [rows[round(i * step)] for i in range(MAX_PER_CLASS)]
-        balanced.extend((text_vector(text), classes.index(label)) for text in rows)
-    x = balanced
+    # Reserve a stratified holdout set when a category has enough examples.
+    # This gives a real unseen-example score rather than reporting training accuracy.
     rng = random.Random(seed)
+    balanced = []
+    validation = []
+    for label in classes:
+        rows = list(grouped[label])
+        rng.shuffle(rows)
+        if len(rows) >= 5:
+            holdout_count = max(1, int(round(len(rows) * 0.20)))
+            validation_rows = rows[:holdout_count]
+            training_rows = rows[holdout_count:]
+            validation.extend((text_vector(text), classes.index(label)) for text in validation_rows)
+        else:
+            training_rows = rows
+        if len(training_rows) > MAX_PER_CLASS:
+            step = (len(training_rows) - 1) / (MAX_PER_CLASS - 1)
+            training_rows = [training_rows[round(i * step)] for i in range(MAX_PER_CLASS)]
+        balanced.extend((text_vector(text), classes.index(label)) for text in training_rows)
+    x = balanced
     dims = (FEATURES,) + HIDDEN + (len(classes),)
     layers = []
     for fan_in, fan_out in zip(dims, dims[1:]):
@@ -100,8 +110,18 @@ def train_classifier(samples, epochs=20, seed=23):
                     layer["b"][j] -= lr*dz[j]
                 delta = prev_delta
         loss = total/len(x)
+    correct = 0
+    for values, target in validation:
+        current = values
+        for li, layer in enumerate(layers):
+            z = [sum(w*v for w,v in zip(row,current))+b for row,b in zip(layer["w"],layer["b"])]
+            current = _softmax(z) if li == len(layers)-1 else [math.tanh(max(-10,min(10,v))) for v in z]
+        if max(range(len(current)), key=lambda i: current[i]) == target:
+            correct += 1
+    validation_accuracy = round(correct / len(validation), 4) if validation else None
     return {"available":True,"algorithm":"supervised_deep_mlp","features":FEATURES,
             "hidden":list(HIDDEN),"labels":classes,"epochs":epochs,"sample_count":len(x),
+            "validation_count":len(validation),"validation_accuracy":validation_accuracy,
             "loss":round(loss,6),"model":{"layers":layers}}
 
 def predict_classifier(payload, text):
