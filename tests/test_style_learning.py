@@ -162,6 +162,10 @@ th { background-color: #DCEAF5; font-size: 12pt; }
             self.assertEqual(prediction["document_type"], "مستند شؤون طلاب")
             self.assertIsNotNone(profile["document_profiles"]["مستند شؤون طلاب"])
             self.assertIsNotNone(profile["document_profiles"]["مستند مالي"])
+            student_profile = get_learned_profile("semantic", library, "مستند شؤون طلاب")
+            finance_profile = get_learned_profile("semantic", library, "مستند مالي")
+            self.assertEqual(student_profile["font_size"], 12.0)
+            self.assertEqual(finance_profile["font_size"], 11.0)
 
     def test_html_training_reads_local_linked_stylesheet(self):
         with tempfile.TemporaryDirectory() as tmp:
