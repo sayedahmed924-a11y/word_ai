@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import statistics
+from datetime import datetime
 from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
@@ -564,6 +565,7 @@ def train_style_profile(paths, name, library_path=None, document_type=None, prog
     tiny_ai = train_tiny_format_ai(samples, epochs=160)
     profile["tiny_format_ai"] = tiny_ai.get("model")
     profile["tiny_format_ai_training"] = tiny_ai_summary(tiny_ai)
+    profile["trained_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
 
     # Train semantic model only from explicitly/heuristically labeled text examples.
     from semantic_learning import train_classifier
