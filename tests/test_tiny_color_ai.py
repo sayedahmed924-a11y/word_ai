@@ -95,3 +95,5 @@ def test_docx_format_preserves_text_with_tiny_profile(tmp_path):
     formatted = Document(output)
     assert formatted.paragraphs[0].text == "بيانات الطلاب"
     assert formatted.tables[0].cell(1, 1).text == "12345"
+    header_color = formatted.tables[0].cell(0, 0).paragraphs[0].runs[0].font.color.rgb
+    assert str(header_color) == "FFFFFF"
