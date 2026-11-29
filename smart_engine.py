@@ -708,6 +708,8 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         if style_profile not in STYLE_PROFILES:
             raise ValueError("قالب التنسيق المحدد غير معروف.")
         profile = STYLE_PROFILES[style_profile]
+    from feedback_learning import apply_learned_style_preferences, build_style_snapshot
+    profile, preference_report = apply_learned_style_preferences(profile)
     stats = {
         "paragraphs": len(doc.paragraphs),
         "headings": 0,
@@ -722,6 +724,8 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         "recommendation_confidence": profile.get("recommendation_confidence"),
         "recommendation_ranked": profile.get("recommendation_ranked", []),
         "profile_feedback": None,
+        "learned_preferences": preference_report,
+        "feedback_style_snapshot": build_style_snapshot(profile, rtl=rtl),
         "content_verified": False,
         "converted_paragraphs": 0,
         "warnings": [],
@@ -830,6 +834,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     from quality_assessment import evaluate_format_quality
     from feedback_learning import get_profile_feedback_summary
     stats["quality_report"] = evaluate_format_quality(doc, profile, rtl=rtl)
+    stats["quality_report"]["learned_preferences"] = preference_report
     feedback_profile_key = style_profile.split(":", 1)[1] if style_profile.startswith("learned:") else style_profile
     stats["feedback_profile_key"] = feedback_profile_key
     stats["profile_feedback"] = get_profile_feedback_summary(feedback_profile_key)
