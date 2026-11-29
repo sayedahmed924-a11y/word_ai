@@ -648,9 +648,14 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             "مستند مالي": "data",
             "تقرير إداري": "report",
         }.get(kind, "official")
-    if style_profile not in STYLE_PROFILES:
-        raise ValueError("قالب التنسيق المحدد غير معروف.")
-    profile = STYLE_PROFILES[style_profile]
+    if style_profile.startswith("learned:"):
+        from style_learning import get_learned_profile
+        learned_name = style_profile.split(":", 1)[1]
+        profile = get_learned_profile(learned_name)
+    else:
+        if style_profile not in STYLE_PROFILES:
+            raise ValueError("قالب التنسيق المحدد غير معروف.")
+        profile = STYLE_PROFILES[style_profile]
     stats = {
         "paragraphs": len(doc.paragraphs),
         "headings": 0,
