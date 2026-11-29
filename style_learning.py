@@ -584,17 +584,20 @@ def get_learned_profile(name, library_path=None, document_type=None, document=No
                 ((_structure_distance(target, sample["structure"]), sample) for sample in candidates),
                 key=lambda pair: pair[0]
             )
-            distance, selected_sample = ranked[0]
+            distance, best_sample = ranked[0]
             structure_match_score = round(max(0.0, min(1.0, 1.0 - distance)), 3)
-            # A structurally similar example is a better template than a category-wide average.
-            for key in (
-                "font_size", "title_size", "heading_size", "space_after", "line_spacing",
-                "margin", "accent", "table_fill", "font_name", "table_font_size",
-                "body_color", "title_color", "heading_color", "table_border",
-                "title_align", "heading_align", "paragraph_align"
-            ):
-                if key in selected_sample:
-                    item[key] = selected_sample[key]
+            # Reject weak matches: a wrong template is worse than the category average.
+            minimum_match_score = 0.55
+            if structure_match_score >= minimum_match_score:
+                selected_sample = best_sample
+                for key in (
+                    "font_size", "title_size", "heading_size", "space_after", "line_spacing",
+                    "margin", "accent", "table_fill", "font_name", "table_font_size",
+                    "body_color", "title_color", "heading_color", "table_border",
+                    "title_align", "heading_align", "paragraph_align"
+                ):
+                    if key in selected_sample:
+                        item[key] = selected_sample[key]
         # Keep the library name stable; the predicted category is reported separately.
     neural = (item.get("neural_profile")
               if not document_type and item.get("neural_training", {}).get("available")
@@ -633,5 +636,6 @@ def get_learned_profile(name, library_path=None, document_type=None, document=No
         "semantic_training": item.get("semantic_training", {"available": False}),
         "semantic_model": item.get("semantic_model"),
         "structure_match_score": structure_match_score,
-        "matched_example": selected_sample.get("source") if selected_sample else None
+        "matched_example": selected_sample.get("source") if selected_sample else None,
+        "structure_match_accepted": selected_sample is not None
     }
