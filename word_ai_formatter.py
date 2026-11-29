@@ -514,6 +514,8 @@ class MainWindow(QMainWindow):
                 f"قالب التنسيق: {stats['style_profile']}\n"
                 f"أقرب نموذج تصميم: {stats.get('matched_example') or 'استخدم متوسط الفئة'}\n"
                 f"درجة تشابه بنية المستند: {stats.get('structure_match_score') if stats.get('structure_match_score') is not None else 'غير متاحة'}\n"
+                f"الإصلاح التلقائي: {'تم تنفيذ ' + str(len(stats.get('auto_repair_report', {}).get('actions', []))) + ' إجراء' if stats.get('auto_repair_report', {}).get('changed') else 'لا يحتاج المستند إلى إصلاح إضافي'}\n"
+                + "\n".join('- ' + item for item in stats.get('auto_repair_report', {}).get('actions', [])) + "\n" +
                 f"مقارنة النص بعد الحفظ: {'مطابق' if stats['content_verified'] else 'يحتاج مراجعة'}\n"
                 f"تقييم جودة التنسيق: {stats.get('quality_report', {}).get('score', 'غير متاح')}/100 "
                 f"({stats.get('quality_report', {}).get('label', 'غير متاح')})\n"
