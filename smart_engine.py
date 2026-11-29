@@ -774,7 +774,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     try:
         from html_pipeline import export_docx_as_styled_html
         html_path = destination.with_suffix(".html")
-        export_docx_as_styled_html(destination, html_path, profile, title=destination.stem)
+        export_docx_as_styled_html(destination, html_path, profile, title=destination.stem, rtl=rtl)
         stats["html_output"] = str(html_path)
     except Exception as exc:
         stats["html_output"] = None
