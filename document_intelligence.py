@@ -164,18 +164,18 @@ def analyze_document(document, filename=""):
     heading_stack = []
     nonempty_index = 0
     raw_paras = [p.text for p in paragraphs]
-    for p in paragraphs:
+    for paragraph_index, p in enumerate(paragraphs):
         raw = p.text.strip()
-        prev = raw_paras[paragraphs.index(p)-1] if paragraphs.index(p)>0 else ""
+        prev = next((paragraphs[j].text.strip() for j in range(paragraph_index-1, -1, -1) if paragraphs[j].text.strip()), "")
+        nxt = next((paragraphs[j].text.strip() for j in range(paragraph_index+1, len(paragraphs)) if paragraphs[j].text.strip()), "")
         idx = nonempty_index if raw else -1
-        role, conf, why = _paragraph_role(raw, idx, prev, "")
+        role, conf, why = _paragraph_role(raw, idx, prev, nxt)
         if raw:
             nonempty_index += 1
         if role == "title_candidate":
             role, conf = "title", .84
         elif role == "heading_candidate":
-            next_nonempty = next((q.text.strip() for q in paragraphs[paragraphs.index(p)+1:] if q.text.strip()), "")
-            next_role = _paragraph_role(next_nonempty, idx+1)[0] if next_nonempty else ""
+            next_role = _paragraph_role(nxt, idx+1, raw, "")[0] if nxt else ""
             if next_role == "paragraph":
                 role, conf = "heading", .84
         if role == "heading_level_1":
