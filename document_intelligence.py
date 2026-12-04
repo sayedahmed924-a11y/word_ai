@@ -172,7 +172,10 @@ def analyze_document(document, filename=""):
         role, conf, why = _paragraph_role(raw, idx, prev, nxt)
         if raw:
             nonempty_index += 1
-        if role == "title_candidate":
+        first_nonempty = not any(item.get("role") == "title" for item in roles)
+        if first_nonempty and role in ("title_candidate", "heading_candidate") and raw:
+            role, conf = "title", .84
+        elif role == "title_candidate":
             role, conf = "title", .84
         elif role == "heading_candidate":
             next_role = _paragraph_role(nxt, idx+1, raw, "")[0] if nxt else ""
