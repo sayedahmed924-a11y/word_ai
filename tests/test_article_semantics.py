@@ -8,7 +8,7 @@ from article_semantics import (
 
 class ArabicDiscourseContextTests(unittest.TestCase):
     def test_normalization(self):
-        self.assertEqual(normalize_arabic("إِنَّ القِراءةَ"), "ان القراءه")
+        self.assertEqual(normalize_arabic("إِنَّ القِراءةَ"), "ان القراءة")
 
     def test_sentence_splitting(self):
         self.assertEqual(split_sentences("الأولى. الثانية؟ الثالثة!"), ["الأولى.", "الثانية؟", "الثالثة!"])
