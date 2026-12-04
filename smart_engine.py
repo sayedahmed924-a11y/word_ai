@@ -680,12 +680,46 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             if recommended:
                 style_profile = "learned:" + style_recommendation["selected_profile"]
             else:
-                style_profile = {
-                    "محضر اجتماع": "minutes",
-                    "كشف بيانات": "data",
-                    "مستند مالي": "data",
-                    "تقرير إداري": "report",
-                }.get(kind, "official")
+                # Semantic fallback: let every locally trained Arabic classifier
+                # inspect the document before selecting a built-in visual template.
+                from semantic_learning import predict_classifier
+                semantic_text = "\\n".join(
+                    [p.text for p in doc.paragraphs] +
+                    [cell.text for table in doc.tables for row in table.rows for cell in row.cells]
+                )[:12000]
+                best_semantic = None
+                for profile_name, learned_item in library.items():
+                    training = learned_item.get("semantic_training", {})
+                    prediction = predict_classifier({
+                        "available": training.get("available", False),
+                        "model": learned_item.get("semantic_model"),
+                        "labels": training.get("labels", []),
+                    }, semantic_text)
+                    if prediction and (best_semantic is None or
+                                       prediction["confidence"] > best_semantic["confidence"]):
+                        best_semantic = dict(prediction, profile_name=profile_name)
+                if best_semantic and best_semantic["confidence"] >= 0.40:
+                    kind = best_semantic["document_type"]
+                    semantic_prediction = {
+                        "document_type": kind,
+                        "confidence": best_semantic["confidence"],
+                        "source_profile": best_semantic["profile_name"],
+                    }
+                    style_profile = "learned:" + best_semantic["profile_name"]
+                    style_recommendation = {
+                        "selected_profile": best_semantic["profile_name"],
+                        "confidence": best_semantic["confidence"],
+                        "needs_review": best_semantic["confidence"] < 0.60,
+                        "ranked": [],
+                        "reason": "اختير القالب بعد تصنيف لغوي عربي محلي للمستند.",
+                    }
+                else:
+                    style_profile = {
+                        "محضر اجتماع": "minutes",
+                        "كشف بيانات": "data",
+                        "مستند مالي": "data",
+                        "تقرير إداري": "report",
+                    }.get(kind, "official")
         except Exception as exc:
             style_recommendation = {
                 "selected_profile": None, "confidence": 0.0,
