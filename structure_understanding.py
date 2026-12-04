@@ -86,7 +86,7 @@ def default_role_feedback_path():
 def _hashed_features(text):
     """Privacy-preserving token/character features; raw text is never persisted."""
     normalized = _norm(text)
-    words = re.findall(r"[a-z0-9_]+|[\\u0600-\\u06ff]+", normalized)
+    words = re.findall(r"[a-z0-9_]+|[\u0600-\u06ff]+", normalized)
     features = set()
     for word in words:
         if len(word) >= 2:
