@@ -59,6 +59,14 @@ async function analyzeStructure(){
    const card=document.createElement('div');card.style.cssText='border:1px solid #dce4ed;border-radius:10px;padding:12px;margin:10px 0;background:#fbfdff';
    const txt=document.createElement('div');txt.textContent=item.text;txt.style.cssText='white-space:pre-wrap;line-height:1.7;margin-bottom:8px';card.appendChild(txt);
    const meta=document.createElement('div');meta.className='muted';meta.textContent='التصنيف الحالي: '+(roleNames[item.role]||item.role)+' — الثقة: '+Math.round(item.confidence*100)+'% — '+item.reason;card.appendChild(meta);
+   const ling=item.linguistic_analysis||{};const grammar=ling.grammar_signals||{};
+   const functionNames={definition:'تعريف',cause:'سبب',effect:'نتيجة',contrast:'استدراك أو مقارنة',condition:'شرط',addition:'إضافة',sequence:'ترتيب',purpose:'غرض',example:'مثال',conclusion:'استنتاج'};
+   const sentenceNames={statement:'خبر أو شرح',question:'سؤال',instruction:'تعليمات',prohibition:'منع أو حظر',definition:'تعريف',example:'مثال',label_or_heading:'عبارة عنوان أو تسمية'};
+   const functions=(ling.discourse_functions||[]).map(x=>functionNames[x.function]||x.function);
+   const signals=document.createElement('div');signals.className='muted';
+   signals.style.cssText='margin-top:6px;padding:7px;background:#f0f5fa;border-radius:7px';
+   signals.textContent='الفهم اللغوي: '+(sentenceNames[ling.sentence_type]||'جملة')+(functions.length?' — دلالة: '+functions.join('، '):'')+' — عدد الكلمات: '+(grammar.word_count||0);
+   card.appendChild(signals);
    const select=document.createElement('select');select.style.marginTop='8px';
    Object.entries(roleNames).forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;select.appendChild(option)});
    select.value=item.role;card.appendChild(select);
