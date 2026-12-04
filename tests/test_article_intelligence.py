@@ -40,6 +40,19 @@ class ArabicArticleIntelligenceTests(unittest.TestCase):
         result = analyze_article_paragraphs(["عنوان المقال", "هذه جملة طويلة. " * 100])
         self.assertTrue(result["quality"]["long_paragraph_indices"])
 
+
+    def test_integrates_context_and_word_sense_analysis(self):
+        result = analyze_article_paragraphs([
+            "أهمية القراءة",
+            "فتح العميل حسابا وأودع الأموال في البنك.",
+            "ولذلك ارتفعت السيولة في المؤسسة."
+        ])
+        self.assertIn("context_analysis", result)
+        self.assertIn("word_sense_analysis", result)
+        bank = next(x for x in result["word_sense_analysis"]["results"] if x["normalized_word"] == "بنك")
+        self.assertEqual(bank["selected_sense"]["id"], "financial_bank")
+        self.assertEqual(result["integrity"], {"source_text_modified":False, "text_rewritten":False})
+
     def test_analyzes_docx_without_modifying_it(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "article.docx"
