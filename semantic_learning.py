@@ -66,8 +66,22 @@ def infer_document_type(text, filename=""):
     return ranked[0][0]
 
 
-def text_vector(text):
+def _legacy_text_vector(text):
+    tokens = re.findall(r"[\w\u0600-\u06ff]+", (text or "").casefold(), flags=re.UNICODE)
+    values = [0.0] * FEATURES
+    grams = tokens + [tokens[i] + "_" + tokens[i+1] for i in range(len(tokens)-1)]
+    for token in grams:
+        digest = hashlib.sha256(token.encode("utf-8", "ignore")).digest()
+        index = int.from_bytes(digest[:4], "big") % FEATURES
+        values[index] += 1.0 if digest[4] & 1 else -1.0
+    norm = math.sqrt(sum(x*x for x in values)) or 1.0
+    return [x / norm for x in values]
+
+
+def text_vector(text, version=2):
     """Compact hybrid word and Arabic character n-gram representation."""
+    if version == 1:
+        return _legacy_text_vector(text)
     tokens = normalize_arabic(text).split()
     values = [0.0] * FEATURES
     features = []
@@ -181,13 +195,14 @@ def train_classifier(samples, epochs=20, seed=23):
             "hidden":list(HIDDEN),"labels":classes,"epochs":epochs,"sample_count":len(x),
             "validation_count":len(validation),"validation_accuracy":validation_accuracy,
             "confusion_matrix":confusion,"per_class_metrics":per_class,
-            "loss":round(loss,6),"model":{"layers":layers}}
+            "loss":round(loss,6),"feature_version":2,"model":{"layers":layers,"feature_version":2}}
 
 def predict_classifier(payload, text, filename=""):
     """Combine learned probabilities with explainable lexical evidence."""
     if not payload or not payload.get("available") or not payload.get("model"):
         return None
-    activations = text_vector(text)
+    feature_version = payload["model"].get("feature_version", 1)
+    activations = text_vector(text, version=feature_version)
     for li, layer in enumerate(payload["model"]["layers"]):
         z = [sum(w*v for w, v in zip(row, activations)) + b
              for row, b in zip(layer["w"], layer["b"])]
