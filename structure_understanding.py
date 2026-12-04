@@ -55,14 +55,14 @@ def _role(text, index, nonempty_index, previous="", following="", total=1):
         return {"role":"numbered_item", "confidence":0.88, "reason":"ترتيب لفظي مثل أولاً وثانياً"}
     if re.match(r"^(?:[-•●▪◦]|\(?[٠-٩0-9]+\)?[.)])\s*$", raw):
         return {"role":"list_item", "confidence":0.85, "reason":"علامة قائمة مستقلة"}
-    if re.match(r"^(?:" + "|".join(SECTION_PREFIXES) + r")\s*\S", s):
-        return {"role":"heading", "confidence":0.98, "reason":"بادئة تقسيم مثل الباب أو الفصل"}
-    if s.rstrip(" :：") in {_norm(x) for x in HEADING_TERMS}:
-        return {"role":"heading", "confidence":0.96, "reason":"عبارة عنوان معروفة"}
     if len(raw) <= 95 and LABEL_VALUE.match(raw):
         label = _norm(LABEL_VALUE.match(raw).group(1))
         if label in {_norm(x) for x in TABLE_HINTS}:
             return {"role":"table_candidate", "confidence":0.84, "reason":"حقل بيانات مسمى وقيمة"}
+    if re.match(r"^(?:" + "|".join(SECTION_PREFIXES) + r")\s*\S", s):
+        return {"role":"heading", "confidence":0.98, "reason":"بادئة تقسيم مثل الباب أو الفصل"}
+    if s.rstrip(" :：") in {_norm(x) for x in HEADING_TERMS}:
+        return {"role":"heading", "confidence":0.96, "reason":"عبارة عنوان معروفة"}
     words = s.split()
     if len(words) <= 9 and len(raw) <= 75 and not SENTENCE_END.search(raw):
         if raw.endswith((":", "：")) or (len(words) <= 6 and not re.search(r"[،؛.!؟]", raw)):
@@ -246,7 +246,9 @@ def classify_paragraphs(paragraphs, feedback_path=None, use_onnx=True, onnx_mode
     while i < len(results):
         def is_fragment(k):
             words = _norm(texts[k]).split()
-            return (results[k]["role"] in ("paragraph", "heading_candidate", "title_candidate")
+            role = results[k]["role"]
+            heuristic_title = role == "title" and results[k].get("reason") == "أول سطر مستقل قصير في المستند"
+            return ((role in ("paragraph", "heading_candidate", "title_candidate") or heuristic_title)
                     and 2 <= len(words) <= 14
                     and not SENTENCE_END.search(texts[k].strip())
                     and not LABEL_VALUE.match(texts[k].strip()))
