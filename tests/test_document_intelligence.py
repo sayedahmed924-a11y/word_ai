@@ -20,6 +20,25 @@ class DocumentIntelligenceTests(unittest.TestCase):
         self.assertEqual(result["structure"]["tables"][0]["columns"], 3)
         self.assertFalse(result["text_modified"])
 
+    def test_table_analysis_infers_column_types_and_flags_empty_cells(self):
+        doc = Document()
+        table = doc.add_table(rows=1, cols=3)
+        for cell, value in zip(table.rows[0].cells, ("اسم الطالب", "الرقم الجامعي", "الدرجة")):
+            cell.text = value
+        row = table.add_row()
+        for cell, value in zip(row.cells, ("أحمد", "20261234", "95")):
+            cell.text = value
+        row = table.add_row()
+        for cell, value in zip(row.cells, ("محمود", "", "88")):
+            cell.text = value
+        result = analyze_document(doc)
+        info = result["structure"]["tables"][0]
+        self.assertEqual(info["header_row_candidate"], 0)
+        self.assertEqual(info["column_profiles"][1]["inferred_type"], "identifier")
+        self.assertEqual(info["column_profiles"][2]["inferred_type"], "number")
+        self.assertEqual(info["empty_cells"], 1)
+        self.assertTrue(any("الخلايا الفارغة" in item for item in result["recommendations"]))
+
     def test_outline_and_caption_detection(self):
         doc = Document()
         doc.add_paragraph("تقرير متابعة الطلاب")
