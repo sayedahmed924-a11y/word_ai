@@ -18,6 +18,8 @@ def engine_status() -> dict[str, Any]:
     """Return a lightweight capability report without loading optional models."""
     status = {
         "offline": True,
+        "ready_without_user_training": True,
+        "pretrained_arabic_profiles": True,
         "rule_formatter": False,
         "html_docx_style_learning": False,
         "neural_style_learning": False,
