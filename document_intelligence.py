@@ -109,10 +109,14 @@ def _table_info(table, index):
         kinds = Counter(_cell_kind(value) for value in nonempty)
         dominant = kinds.most_common(1)[0][0] if kinds else "empty"
         ratio = round(kinds[dominant] / len(nonempty), 2) if nonempty else 0
+        header = (rows[header_row][col_index] if header_row is not None
+                  and col_index < len(rows[header_row]) else "")
+        header_norm = _norm(header)
+        if dominant in ("number", "phone_or_id") and any(token in header_norm for token in ("رقم", "كود", "معرف", "id")):
+            dominant = "identifier"
         column_profiles.append({
             "column": col_index + 1,
-            "header": (rows[header_row][col_index] if header_row is not None
-                       and col_index < len(rows[header_row]) else ""),
+            "header": header,
             "inferred_type": dominant if ratio >= .7 else "mixed",
             "type_confidence": ratio,
             "nonempty_cells": len(nonempty),
