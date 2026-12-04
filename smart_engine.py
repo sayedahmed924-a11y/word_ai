@@ -822,9 +822,15 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         except Exception:
             pass
 
+    # Contextual linguistic structure analysis: meaning + sentence form + sequence.
+    from structure_understanding import classify_paragraphs
+    structure_report = classify_paragraphs(doc.paragraphs)
+    stats["structure_understanding"] = structure_report
     nonempty_index = 0
-    for paragraph in doc.paragraphs:
+    for paragraph_index, paragraph in enumerate(doc.paragraphs):
         text = _clean(paragraph.text)
+        role_info = structure_report["paragraphs"][paragraph_index]
+        role = role_info["role"]
         if rtl:
             _set_rtl(paragraph)
         paragraph.paragraph_format.space_after = Pt(profile["space_after"])
@@ -832,9 +838,11 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         if not text:
             continue
         nonempty_index += 1
-        is_title = nonempty_index == 1 and len(text) <= 100
-        is_heading = _looks_heading(text)
-        is_list = bool(re.match(r"^\s*([•●▪◦\-–]|\d+[.)]|[٠-٩]+[.)])\s+", text))
+        is_title = role == "title" or (nonempty_index == 1 and len(text) <= 100)
+        is_heading = role == "heading" or _looks_heading(text)
+        is_list = role in ("bullet_item", "numbered_item", "list_item") or bool(
+            re.match(r"^\\s*([•●▪◦\\-–]|\\d+[.)]|[٠-٩]+[.)])\\s+", text)
+        )
         if is_title:
             paragraph.paragraph_format.space_before = Pt(5)
             paragraph.paragraph_format.space_after = Pt(14)
@@ -857,6 +865,14 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         elif is_list:
             stats["list_items"] += 1
             paragraph.paragraph_format.right_indent = Cm(0.35)
+            paragraph.paragraph_format.keep_together = True
+            for run in paragraph.runs:
+                _font(run, profile["font_size"], color=tuple(profile.get("body_color", (38,50,56))),
+                      font_name=profile.get("font_name", "Arial"))
+        elif role in ("table_candidate", "table_row_candidate"):
+            # Keep table conversion opt-in; never infer a destructive layout change.
+            paragraph.paragraph_format.right_indent = Cm(0.25)
+            paragraph.paragraph_format.keep_together = True
             for run in paragraph.runs:
                 _font(run, profile["font_size"], color=tuple(profile.get("body_color", (38,50,56))),
                       font_name=profile.get("font_name", "Arial"))
