@@ -143,16 +143,9 @@ def _looks_heading(text):
 
 
 def _document_type(doc):
-    chunks = [_clean(p.text) for p in doc.paragraphs if _clean(p.text)]
-    for table in doc.tables:
-        for row in table.rows:
-            chunks.extend(_clean(c.text) for c in row.cells if _clean(c.text))
-    text = " ".join(chunks).casefold()
-    scores = {}
-    for kind, words in DOCUMENT_TYPES.items():
-        scores[kind] = sum(1 for word in words if word.casefold() in text)
-    best = max(scores, key=scores.get)
-    return best if scores[best] >= 2 else "مستند عام"
+    # Rich explainable analysis is shared with the UI and formatting report.
+    from document_intelligence import analyze_document
+    return analyze_document(doc).get("document_type", "مستند عام")
 
 
 def _content_snapshot(doc):
