@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
+from functools import lru_cache
 from typing import Iterable
 
 DEFAULT_MODEL_DIR = Path(__file__).resolve().parent / "models" / "contextual_arabic"
@@ -155,6 +156,11 @@ class ContextualArabicEncoder:
         }
 
 
+@lru_cache(maxsize=2)
+def _cached_encoder(model_dir: str):
+    return ContextualArabicEncoder(model_dir=model_dir)
+
+
 def analyze_contextual_cohesion(paragraphs: Iterable[str], model_dir: str | Path | None = None) -> dict:
     """Safe optional entry point: report missing model instead of breaking formatting."""
     status = model_status(model_dir)
@@ -169,7 +175,8 @@ def analyze_contextual_cohesion(paragraphs: Iterable[str], model_dir: str | Path
             "integrity": {"source_text_modified": False},
         }
     try:
-        return ContextualArabicEncoder(model_dir=model_dir).analyze_paragraphs(paragraphs)
+        root = str(Path(model_dir) if model_dir else DEFAULT_MODEL_DIR)
+        return _cached_encoder(root).analyze_paragraphs(paragraphs)
     except Exception as exc:
         return {
             "analyzer": "multilingual_e5_context_v1",
