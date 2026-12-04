@@ -699,7 +699,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
                     if training.get("available") and onnx_path.is_file() and labels:
                         try:
                             from semantic_onnx_runtime import predict_arabic_document
-                            prediction = predict_arabic_document(semantic_text, onnx_path, labels)
+                            prediction = predict_arabic_document(semantic_text, onnx_path, labels, filename=source.name)
                         except Exception:
                             prediction = None
                     if prediction is None:
