@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import tempfile
 from pathlib import Path
-from flask import Flask, jsonify, request, send_file
+from flask import Flask, jsonify, request, send_file, send_from_directory
 from hybrid_engine import engine_status, format_document, train_from_examples
 
 ROOT = Path(__file__).resolve().parent
@@ -16,6 +16,10 @@ for folder in (UPLOADS, OUTPUTS):
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 40 * 1024 * 1024
+
+@app.get("/")
+def home():
+    return send_from_directory(ROOT / "web", "index.html")
 
 @app.get("/api/status")
 def status():
