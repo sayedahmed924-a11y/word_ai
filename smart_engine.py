@@ -690,11 +690,24 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
                 best_semantic = None
                 for profile_name, learned_item in library.items():
                     training = learned_item.get("semantic_training", {})
-                    prediction = predict_classifier({
-                        "available": training.get("available", False),
-                        "model": learned_item.get("semantic_model"),
-                        "labels": training.get("labels", []),
-                    }, semantic_text)
+                    labels = training.get("labels", [])
+                    prediction = None
+                    # Prefer the exported INT8 ONNX model when present; the pure-Python
+                    # classifier remains the no-dependency fallback.
+                    safe_name = re.sub(r"[^A-Za-z0-9_-]+", "_", str(profile_name)).strip("_")[:64] or "word_ai_style"
+                    onnx_path = Path(__file__).resolve().parent / "models" / (safe_name + "_arabic_semantic_int8.onnx")
+                    if training.get("available") and onnx_path.is_file() and labels:
+                        try:
+                            from semantic_onnx_runtime import predict_arabic_document
+                            prediction = predict_arabic_document(semantic_text, onnx_path, labels)
+                        except Exception:
+                            prediction = None
+                    if prediction is None:
+                        prediction = predict_classifier({
+                            "available": training.get("available", False),
+                            "model": learned_item.get("semantic_model"),
+                            "labels": labels,
+                        }, semantic_text)
                     if prediction and (best_semantic is None or
                                        prediction["confidence"] > best_semantic["confidence"]):
                         best_semantic = dict(prediction, profile_name=profile_name)
