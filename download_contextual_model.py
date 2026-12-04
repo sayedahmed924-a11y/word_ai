@@ -5,6 +5,7 @@ The resulting model is used locally; no text is sent to a server.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import urllib.request
 from pathlib import Path
@@ -14,8 +15,8 @@ BASE = "https://huggingface.co/volantis-labs/multilingual-e5-small/resolve/main/
 FILES = ("model_qint8_avx512_vnni.onnx", "tokenizer.json", "config.json")
 
 
-def download(name: str) -> None:
-    url = BASE + name
+def download(name: str, base_url: str = BASE) -> None:
+    url = base_url + name
     destination = ROOT / ("model.onnx" if name.endswith(".onnx") else name)
     if destination.exists() and destination.stat().st_size > 1024:
         print(f"Already present: {destination.name}")
@@ -40,6 +41,14 @@ def download(name: str) -> None:
 
 
 if __name__ == "__main__":
-    for filename in FILES:
-        download(filename)
+    parser = argparse.ArgumentParser(description="Install the optional local Arabic contextual model.")
+    parser.add_argument("--full-precision", action="store_true", help="Use the larger upstream ONNX file instead of the AVX512-VNNI quantized build.")
+    args = parser.parse_args()
+    if args.full_precision:
+        download("onnx/model.onnx", "https://huggingface.co/intfloat/multilingual-e5-small/resolve/main/")
+        for filename in ("tokenizer.json", "config.json"):
+            download(filename)
+    else:
+        for filename in FILES:
+            download(filename)
     print("Model files are ready. Inference can now run offline.")
