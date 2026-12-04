@@ -50,6 +50,30 @@ class ParagraphRoleTests(unittest.TestCase):
             self.assertEqual(result["paragraphs"][0]["role"], "heading")
             self.assertEqual(result["learned_corrections_applied"], 1)
 
+    def test_correction_learns_from_neighbouring_paragraph_context(self):
+        import tempfile
+        from pathlib import Path
+        from structure_understanding import record_role_correction
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "context_roles.json"
+            target = "تنبيه إداري هام"
+            previous = "مقدمة دليل شؤون الطلاب"
+            following = "يرجى مراجعة جميع المستندات قبل الاعتماد النهائي."
+            record_role_correction(
+                target, "heading", path,
+                previous=previous, following=following,
+            )
+            matching = classify_paragraphs(
+                [previous, target, following], feedback_path=path
+            )["paragraphs"][1]
+            self.assertEqual(matching["role"], "heading")
+            self.assertIn("سياقها السابق واللاحق", matching["reason"])
+            different_context = classify_paragraphs(
+                ["جدول درجات الفصل الدراسي", target, "الرقم الجامعي: 123456"],
+                feedback_path=path,
+            )["paragraphs"][1]
+            self.assertNotIn("سياقها السابق واللاحق", different_context["reason"])
+
     def test_paragraph_text_is_not_modified(self):
         source = ["  الطالب: أحمد  ", "هذه جملة طويلة تشرح سبب الطلب وتفاصيله."]
         classify_paragraphs(source)
