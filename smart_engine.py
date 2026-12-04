@@ -60,6 +60,24 @@ STYLE_PROFILES = {
         "space_after": 3, "line_spacing": 1.05,
         "margin": 1.4, "accent": (38, 99, 92), "table_fill": "E2F0ED",
     },
+    "student": {
+        "label": "شؤون الطلاب — جاهز مسبقًا",
+        "font_size": 11, "title_size": 18, "heading_size": 13,
+        "space_after": 6, "line_spacing": 1.15,
+        "margin": 2.0, "accent": (31, 91, 125), "table_fill": "E5F0F6",
+    },
+    "letter": {
+        "label": "خطاب رسمي — جاهز مسبقًا",
+        "font_size": 13, "title_size": 17, "heading_size": 14,
+        "space_after": 8, "line_spacing": 1.25,
+        "margin": 2.5, "accent": (48, 72, 96), "table_fill": "E8EDF2",
+    },
+    "general": {
+        "label": "مستند عام — جاهز مسبقًا",
+        "font_size": 12, "title_size": 18, "heading_size": 14,
+        "space_after": 7, "line_spacing": 1.18,
+        "margin": 2.2, "accent": (67, 83, 105), "table_fill": "E9EEF3",
+    },
 }
 
 
@@ -725,7 +743,9 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
                         "كشف بيانات": "data",
                         "مستند مالي": "data",
                         "تقرير إداري": "report",
-                    }.get(kind, "official")
+                        "مستند شؤون طلاب": "student",
+                        "خطاب رسمي": "letter",
+                    }.get(kind, "general")
         except Exception as exc:
             style_recommendation = {
                 "selected_profile": None, "confidence": 0.0,
@@ -737,7 +757,9 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
                 "كشف بيانات": "data",
                 "مستند مالي": "data",
                 "تقرير إداري": "report",
-            }.get(kind, "official")
+                "مستند شؤون طلاب": "student",
+                "خطاب رسمي": "letter",
+            }.get(kind, "general")
     if style_profile.startswith("learned:"):
         from style_learning import load_style_library
         from semantic_learning import predict_classifier
