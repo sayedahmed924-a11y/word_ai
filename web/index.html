@@ -36,9 +36,38 @@ a{color:#176b9b;font-weight:bold}.grid{display:grid;grid-template-columns:1fr 1f
 <p class="muted">يتم حفظ ملف التعلم محليًا داخل مجلد البرنامج على Windows.</p>
 <button id="trainBtn" onclick="trainStyle()">تعلم من النماذج</button><div id="trainResult"></div>
 </section>
+<section class="card"><h2>3. علّم النظام تصنيف الفقرات</h2>
+<label for="reviewDoc">اختر ملف Word لمراجعة فهم العناوين والفقرات والقوائم والجداول</label>
+<input id="reviewDoc" type="file" accept=".docx">
+<button id="analyzeBtn" onclick="analyzeStructure()">تحليل بنية المستند</button>
+<div id="structureResult"></div>
+<p class="muted">عدّل التصنيف الخاطئ ثم اضغط حفظ التصحيح. يتعلم النظام محليًا من أمثلتك، ويحفظ بصمات رقمية للكلمات بدل تخزين نص الفقرة.</p>
+</section>
 <p class="muted">هذه الصفحة واجهة فقط؛ يجب تشغيل الخادم المحلي على جهاز Windows أولًا. لا ترفع مستندات الطلاب إلى أي موقع.</p>
 </main>
 <script>
+const roleNames={title:'عنوان رئيسي',heading:'عنوان فرعي',paragraph:'فقرة',bullet_item:'قائمة منقطة',numbered_item:'قائمة مرقمة',list_item:'عنصر قائمة',implicit_list_item:'عنصر قائمة مستنتج',table_candidate:'حقل مرشح لجدول',table_row_candidate:'صف مرشح لجدول',caption:'تسمية شكل أو جدول',quote:'اقتباس'};
+async function analyzeStructure(){
+ const file=document.getElementById('reviewDoc').files[0];if(!file){alert('اختر ملف DOCX');return}
+ const btn=document.getElementById('analyzeBtn'),out=document.getElementById('structureResult');btn.disabled=true;out.textContent='جارٍ تحليل الفقرات...';
+ try{
+  const fd=new FormData();fd.append('document',file);
+  const response=await fetch('/api/structure/preview',{method:'POST',body:fd});const data=await response.json();if(!data.ok)throw Error(data.error);
+  out.replaceChildren();
+  const note=document.createElement('p');note.className='muted';note.textContent='عدد الفقرات: '+data.paragraphs.length+' — تصحيحات سابقة مطبقة: '+data.learned_corrections_applied;out.appendChild(note);
+  data.paragraphs.forEach(item=>{
+   const card=document.createElement('div');card.style.cssText='border:1px solid #dce4ed;border-radius:10px;padding:12px;margin:10px 0;background:#fbfdff';
+   const txt=document.createElement('div');txt.textContent=item.text;txt.style.cssText='white-space:pre-wrap;line-height:1.7;margin-bottom:8px';card.appendChild(txt);
+   const meta=document.createElement('div');meta.className='muted';meta.textContent='التصنيف الحالي: '+(roleNames[item.role]||item.role)+' — الثقة: '+Math.round(item.confidence*100)+'% — '+item.reason;card.appendChild(meta);
+   const select=document.createElement('select');select.style.marginTop='8px';
+   Object.entries(roleNames).forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;select.appendChild(option)});
+   select.value=item.role;card.appendChild(select);
+   const save=document.createElement('button');save.textContent='حفظ التصحيح والتعلم';save.style.marginTop='8px';
+   save.onclick=async()=>{save.disabled=true;try{const r=await fetch('/api/structure/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:item.text,role:select.value})});const d=await r.json();if(!d.ok)throw Error(d.error);meta.textContent='تم حفظ التصحيح. أمثلة التعلم المحلية: '+d.result.examples;save.textContent='تم الحفظ ✓';}catch(e){meta.textContent='تعذر الحفظ: '+e.message;save.disabled=false}};
+   card.appendChild(save);out.appendChild(card);
+  });
+ }catch(e){out.textContent='خطأ: '+e.message}finally{btn.disabled=false}
+}
 async function checkStatus(){try{const r=await fetch('/api/status');const d=await r.json();document.getElementById('status').textContent=d.ok?'المحرك المحلي متصل ✓\n'+Object.entries(d.engines).map(([k,v])=>k+': '+(v?'متاح':'غير متاح')).join('\n'):'تعذر الاتصال';}catch(e){document.getElementById('status').textContent='المحرك غير متصل. شغّل start_html.bat ثم افتح http://127.0.0.1:8765';}}
 async function formatDoc(){const f=document.getElementById('doc').files[0];if(!f){alert('اختر ملف DOCX أولاً');return}const b=document.getElementById('formatBtn'),out=document.getElementById('formatResult');b.disabled=true;out.textContent='جارٍ التنسيق...';try{const fd=new FormData();fd.append('document',f);fd.append('profile',document.getElementById('profile').value);fd.append('tables',document.getElementById('tables').value);const r=await fetch('/api/format',{method:'POST',body:fd});const d=await r.json();if(!d.ok)throw Error(d.error);out.innerHTML='اكتمل التنسيق. <a href="'+d.download+'">تحميل ملف Word المنسق</a><div class="muted">تقرير المحرك: '+JSON.stringify(d.report)+'</div>';}catch(e){out.textContent='خطأ: '+e.message;}finally{b.disabled=false}}
 async function trainStyle(){const files=document.getElementById('examples').files;if(!files.length){alert('اختر نماذج Word أو HTML');return}const b=document.getElementById('trainBtn'),out=document.getElementById('trainResult');b.disabled=true;out.textContent='جارٍ التعلم من النماذج...';try{const fd=new FormData();for(const f of files)fd.append('examples',f);fd.append('name',document.getElementById('name').value);fd.append('type',document.getElementById('type').value);const r=await fetch('/api/train',{method:'POST',body:fd});const d=await r.json();if(!d.ok)throw Error(d.error);out.textContent='تم تحديث مكتبة التنسيق محليًا.\n'+JSON.stringify(d.result,null,2);if(d.onnx_model&&d.onnx_model.download){out.innerHTML+='\\n<br><span class="pill">تم إنشاء نموذج ONNX مكمّم</span> <a href="'+d.onnx_model.download+'">تحميل النموذج</a>';}else if(d.onnx_model){out.textContent+='\\nحالة ONNX: '+d.onnx_model.message;};if(d.arabic_semantic_model&&d.arabic_semantic_model.download){out.innerHTML+='<br><span class="pill">نموذج الفهم اللغوي العربي INT8</span> <a href="'+d.arabic_semantic_model.download+'">تحميل النموذج اللغوي</a><div class="muted">الفئات: '+d.arabic_semantic_model.labels.join('، ')+'</div>';}else if(d.arabic_semantic_model){out.innerHTML+='<div class="muted">لم يُنشأ النموذج اللغوي: '+d.arabic_semantic_model.message+'</div>';}}catch(e){out.textContent='خطأ: '+e.message;}finally{b.disabled=false}}
