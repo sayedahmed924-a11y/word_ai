@@ -267,6 +267,12 @@ def analyze_document(document, filename=""):
         recommendations.append("تنسيق رؤوس الجداول وحدودها مع الحفاظ على ترتيب الصفوف والخلايا.")
         if any(t["empty_rows"] for t in table_infos):
             recommendations.append("مراجعة الصفوف الفارغة قبل الطباعة دون حذفها تلقائيًا.")
+    if any(t.get("empty_cells", 0) for t in table_infos):
+        recommendations.append("مراجعة الخلايا الفارغة في الجداول؛ لم يتم حذفها أو ملؤها تلقائيًا.")
+    if any(t.get("inconsistent_row_widths") for t in table_infos):
+        recommendations.append("يوجد اختلاف في عدد الخلايا بين بعض صفوف الجداول؛ يلزم فحص التخطيط قبل الطباعة.")
+    if any(any(c.get("inferred_type") == "mixed" for c in t.get("column_profiles", [])) for t in table_infos):
+        recommendations.append("بعض أعمدة الجداول تحتوي أنواع بيانات مختلطة؛ راجع محاذاتها وتنسيقها.")
     if counts["implicit_list_item"]:
         recommendations.append("مراجعة البنود المتوازية لغويًا وتحويلها إلى تعداد بعد موافقة المستخدم.")
     if counts["heading"] or counts["heading_level_1"]:
