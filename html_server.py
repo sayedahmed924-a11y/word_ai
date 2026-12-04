@@ -54,8 +54,10 @@ def structure_preview_api():
             info = report["paragraphs"][index]
             rows.append({"index": index, "text": paragraph.text,
                          "role": info["role"], "confidence": info["confidence"],
-                         "reason": info["reason"]})
+                         "reason": info["reason"],
+                         "linguistic_analysis": info.get("linguistic_analysis", {})})
         return jsonify({"ok": True, "paragraphs": rows,
+                        "linguistic_function_counts": report.get("linguistic_function_counts", {}),
                         "learned_corrections_applied": report.get("learned_corrections_applied", 0)})
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
