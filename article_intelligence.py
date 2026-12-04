@@ -124,10 +124,12 @@ def analyze_article_paragraphs(paragraphs: Iterable[str]) -> dict:
     from article_semantics import analyze_article_context
     from arabic_word_sense import analyze_word_senses
     from arabic_reference_resolution import analyze_arabic_references
+    from contextual_semantics import analyze_contextual_cohesion
     joined_text = " ".join(texts)
     context_analysis = analyze_article_context(texts)
     word_sense_analysis = analyze_word_senses(joined_text)
     reference_analysis = analyze_arabic_references(joined_text)
+    contextual_model_analysis = analyze_contextual_cohesion(texts)
     counts = Counter(item["role"] for item in results)
     meaningful = [item for item in results if item["role"] not in {"blank", "metadata"}]
     low_confidence = [item["index"] for item in meaningful if item["confidence"] < 0.70]
@@ -159,6 +161,7 @@ def analyze_article_paragraphs(paragraphs: Iterable[str]) -> dict:
         "context_analysis":context_analysis,
         "word_sense_analysis":word_sense_analysis,
         "reference_analysis":reference_analysis,
+        "contextual_model_analysis":contextual_model_analysis,
         "quality": {
             "structure_score":score,
             "low_confidence_indices":low_confidence,
