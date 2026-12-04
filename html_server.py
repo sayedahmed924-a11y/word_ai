@@ -68,7 +68,11 @@ def structure_feedback_api():
     try:
         payload = request.get_json(silent=True) or {}
         from structure_understanding import record_role_correction
-        result = record_role_correction(payload.get("text", ""), payload.get("role", ""))
+        result = record_role_correction(
+            payload.get("text", ""), payload.get("role", ""),
+            previous=payload.get("previous", ""),
+            following=payload.get("following", ""),
+        )
         return jsonify({"ok": True, "result": result})
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
