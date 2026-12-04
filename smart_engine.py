@@ -834,7 +834,7 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         if not text:
             continue
         nonempty_index += 1
-        is_title = role == "title" or (nonempty_index == 1 and len(text) <= 100)
+        is_title = role == "title"
         is_heading = role == "heading" or _looks_heading(text)
         is_list = role in ("bullet_item", "numbered_item", "list_item", "implicit_list_item") or bool(
             re.match(r"^\s*([•●▪◦\-–]|\d+[.)]|[٠-٩]+[.)])\s+", text)
