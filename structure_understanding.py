@@ -275,7 +275,15 @@ def classify_paragraphs(paragraphs, feedback_path=None, use_onnx=True, onnx_mode
     onnx_unavailable_reason = None
     if use_onnx:
         for i, value in enumerate(texts):
-            if not value.strip() or results[i]["role"] not in ("paragraph", "heading_candidate", "title_candidate"):
+            current = results[i]
+            role = current.get("role")
+            reason = current.get("reason", "")
+            ambiguous = (
+                role == "paragraph"
+                or (role == "title" and reason == "أول سطر مستقل قصير في المستند")
+                or (role == "heading" and reason == "عنوان قصير يتبعه نص شارح")
+            )
+            if not value.strip() or not ambiguous:
                 continue
             prediction = _predict_onnx_role(
                 value, previous=texts[i-1] if i else "",
