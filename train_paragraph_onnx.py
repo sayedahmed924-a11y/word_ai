@@ -123,7 +123,7 @@ def export_onnx(labels, layers, output_path):
         initializers.append(numpy_helper.from_array(layer["b"].copy(), name=b_name))
         nodes.append(helper.make_node("MatMul", [previous, w_name], [matmul]))
         nodes.append(helper.make_node("Add", [matmul, b_name], [add]))
-        result = f"hidden_{index}" if index < len(layers) - 1 else "logits"
+        result = f"hidden_{index}" if index < len(layers) - 1 else "role_probabilities"
         if index < len(layers) - 1:
             nodes.append(helper.make_node("Tanh", [add], [result]))
         else:
