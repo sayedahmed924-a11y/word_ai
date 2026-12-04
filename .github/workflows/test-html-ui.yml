@@ -9,7 +9,7 @@ on:
       - "smart_engine.py"
       - "document_intelligence.py"
       - "structure_understanding.py"
-      - "article_intelligence.py"
+      - "article_intelligence.py"\n      - "article_semantics.py"\n      - "arabic_word_sense.py"
       - "web/**"
       - "requirements-html.txt"
       - "tests/**"
