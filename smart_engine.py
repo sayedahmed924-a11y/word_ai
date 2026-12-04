@@ -707,11 +707,11 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
                             "available": training.get("available", False),
                             "model": learned_item.get("semantic_model"),
                             "labels": labels,
-                        }, semantic_text)
+                        }, semantic_text, filename=source.name)
                     if prediction and (best_semantic is None or
                                        prediction["confidence"] > best_semantic["confidence"]):
                         best_semantic = dict(prediction, profile_name=profile_name)
-                if best_semantic and best_semantic["confidence"] >= 0.40:
+                if best_semantic and best_semantic["confidence"] >= 0.58 and not best_semantic.get("needs_review", False):
                     kind = best_semantic["document_type"]
                     semantic_prediction = {
                         "document_type": kind,
@@ -759,9 +759,9 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             {"available": learned_item.get("semantic_training", {}).get("available", False),
              "model": learned_item.get("semantic_model"),
              "labels": learned_item.get("semantic_training", {}).get("labels", [])},
-            text_for_classification
+            text_for_classification, filename=source.name
         )
-        if semantic_prediction and semantic_prediction["confidence"] >= 0.40:
+        if semantic_prediction and semantic_prediction["confidence"] >= 0.58 and not semantic_prediction.get("needs_review", False):
             kind = semantic_prediction["document_type"]
     if style_profile == "auto":
         style_profile = {
