@@ -71,7 +71,7 @@ async function analyzeStructure(){
    Object.entries(roleNames).forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;select.appendChild(option)});
    select.value=item.role;card.appendChild(select);
    const save=document.createElement('button');save.textContent='حفظ التصحيح والتعلم';save.style.marginTop='8px';
-   save.onclick=async()=>{save.disabled=true;try{const r=await fetch('/api/structure/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:item.text,role:select.value})});const d=await r.json();if(!d.ok)throw Error(d.error);meta.textContent='تم حفظ التصحيح. أمثلة التعلم المحلية: '+d.result.examples;save.textContent='تم الحفظ ✓';}catch(e){meta.textContent='تعذر الحفظ: '+e.message;save.disabled=false}};
+   save.onclick=async()=>{save.disabled=true;try{const position=data.paragraphs.findIndex(x=>x.index===item.index);const previous=position>0?data.paragraphs[position-1].text:'';const following=position>=0&&position+1<data.paragraphs.length?data.paragraphs[position+1].text:'';const r=await fetch('/api/structure/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:item.text,role:select.value,previous,following})});const d=await r.json();if(!d.ok)throw Error(d.error);meta.textContent='تم حفظ التصحيح مع سياقه. أمثلة التعلم المحلية: '+d.result.examples;save.textContent='تم الحفظ ✓';}catch(e){meta.textContent='تعذر الحفظ: '+e.message;save.disabled=false}};
    card.appendChild(save);out.appendChild(card);
   });
  }catch(e){out.textContent='خطأ: '+e.message}finally{btn.disabled=false}
