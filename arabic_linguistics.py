@@ -6,9 +6,9 @@ language model. It never changes or stores source text.
 from __future__ import annotations
 import re
 
-_DIACRITICS = re.compile(r"[\\u064b-\\u065f\\u0670\\u0640]")
-_WORDS = re.compile(r"[\\u0600-\\u06ff]+|[A-Za-z]+|[0-9٠-٩]+")
-_SENTENCE_END = re.compile(r"[.!؟?؛]+\\s*$")
+_DIACRITICS = re.compile(r"[\u064b-\u065f\u0670\u0640]")
+_WORDS = re.compile(r"[\u0600-\u06ff]+|[A-Za-z]+|[0-9٠-٩]+")
+_SENTENCE_END = re.compile(r"[.!؟?؛]+\s*$")
 
 _MARKERS = {
     "definition": ("يقصد ب", "يعرف", "تعرف", "هو عبارة عن", "هي عبارة عن", "يعني"),
@@ -31,7 +31,7 @@ def normalize_arabic(text):
     value = str(text or "").strip().casefold()
     value = _DIACRITICS.sub("", value)
     value = value.translate(str.maketrans({"أ":"ا", "إ":"ا", "آ":"ا", "ى":"ي", "ؤ":"و", "ئ":"ي", "ة":"ه"}))
-    return re.sub(r"\\s+", " ", value)
+    return re.sub(r"\s+", " ", value)
 
 def _starts(text, phrases):
     return next((phrase for phrase in phrases if text.startswith(phrase)), None)
@@ -41,7 +41,7 @@ def analyze_arabic_sentence(text):
     raw = str(text or "").strip()
     normalized = normalize_arabic(raw)
     tokens = _WORDS.findall(normalized)
-    words = [w for w in tokens if re.search(r"[\\u0600-\\u06ff]", w)]
+    words = [w for w in tokens if re.search(r"[\u0600-\u06ff]", w)]
     discourse = []
     for label, phrases in _MARKERS.items():
         hit = next((p for p in phrases if p in normalized), None)
