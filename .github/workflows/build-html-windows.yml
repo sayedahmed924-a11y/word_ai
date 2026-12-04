@@ -8,6 +8,7 @@ on:
       - "hybrid_engine.py"
       - "smart_engine.py"
       - "document_intelligence.py"
+      - "start_word_ai_portable.bat"
       - "structure_understanding.py"
       - "arabic_paragraph_onnx_runtime.py"
       - "web/**"
@@ -91,7 +92,20 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path package | Out-Null
           Copy-Item "dist/WordAIWeb" "package/WordAIWeb" -Recurse
-          Copy-Item "start_word_ai_portable.bat" "package/start_word_ai_portable.bat"
+          @"
+          @echo off
+          chcp 65001 >nul
+          cd /d "%~dp0"
+          if not exist "WordAIWeb\\WordAIWeb.exe" (
+            echo لم يتم العثور على ملفات البرنامج. فك ضغط الحزمة كاملة أولاً.
+            pause
+            exit /b 1
+          )
+          start "Word AI Server" "%~dp0WordAIWeb\\WordAIWeb.exe"
+          timeout /t 4 /nobreak >nul
+          start "" "http://127.0.0.1:8765"
+          echo اترك نافذة Word AI Server مفتوحة أثناء الاستخدام.
+          "@ | Set-Content "package/start_word_ai_portable.bat" -Encoding UTF8
           @"
           Word AI - Offline HTML Formatter
           =================================
