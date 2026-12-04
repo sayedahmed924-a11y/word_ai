@@ -55,7 +55,17 @@ def engine_status() -> dict[str, Any]:
     except Exception:
         pass
     root = Path(__file__).resolve().parent
-    status["paragraph_onnx_model_file"] = (root / "models" / "model_quantized.onnx").is_file()
+    model_path = root / "models" / "model_quantized.onnx"
+    status["paragraph_onnx_model_file"] = model_path.is_file()
+    status["paragraph_onnx_runtime"] = False
+    if status["paragraph_onnx_model_file"]:
+        try:
+            from arabic_paragraph_onnx_runtime import ArabicParagraphONNX
+            ArabicParagraphONNX(model_path)
+            status["paragraph_onnx_runtime"] = True
+        except Exception:
+            # Keep the core formatter available if the optional model cannot load.
+            pass
     for module_name, key in (("style_recommender", "style_recommender"),
                              ("quality_assessment", "quality_assessment"),
                              ("auto_format_repair", "automatic_format_repair")):
