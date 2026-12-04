@@ -91,7 +91,7 @@ def train(examples, epochs=180, seed=37):
                 z = layer["w"] @ current + layer["b"]
                 current = _softmax(z) if li == len(layers) - 1 else np.tanh(np.clip(z, -10, 10))
                 activations.append(current)
-            delta = activations[-1].copy()
+            delta = np.asarray(activations[-1], dtype=np.float32).copy()
             delta[Y[index]] -= 1.0
             for li in range(len(layers) - 1, -1, -1):
                 layer = layers[li]
