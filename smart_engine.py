@@ -115,6 +115,15 @@ def _shade(cell, fill):
         tcpr.append(shd)
     shd.set(qn("w:fill"), fill)
 
+def _shade_paragraph(paragraph, fill):
+    """Apply a subtle paragraph background without changing its text."""
+    ppr = paragraph._p.get_or_add_pPr()
+    shd = ppr.find(qn("w:shd"))
+    if shd is None:
+        shd = OxmlElement("w:shd")
+        ppr.append(shd)
+    shd.set(qn("w:fill"), str(fill).lstrip("#").upper())
+
 
 def _borders(cell, color="C6D2DC"):
     tcpr = cell._tc.get_or_add_tcPr()
@@ -844,11 +853,31 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     from structure_understanding import classify_paragraphs
     structure_report = classify_paragraphs(doc.paragraphs)
     stats["structure_understanding"] = structure_report
+    # Article-specific semantic cues complement the existing classifier.
+    # Only high-confidence roles may override it.
+    from article_intelligence import analyze_article_paragraphs
+    article_report = analyze_article_paragraphs([p.text for p in doc.paragraphs])
+    stats["article_intelligence"] = {
+        "analyzer": article_report["analyzer"],
+        "role_counts": article_report["role_counts"],
+        "quality": article_report["quality"],
+        "integrity": article_report["integrity"],
+    }
     nonempty_index = 0
     for paragraph_index, paragraph in enumerate(doc.paragraphs):
         text = _clean(paragraph.text)
         role_info = structure_report["paragraphs"][paragraph_index]
         role = role_info["role"]
+        article_info = article_report["paragraphs"][paragraph_index]
+        article_role = article_info["role"]
+        article_confidence = article_info["confidence"]
+        article_override = {
+            "title": "title", "section_heading": "heading",
+            "subheading": "heading", "list_item": "list_item",
+            "caption": "caption", "quote": "quote",
+        }
+        if article_confidence >= 0.80 and article_role in article_override:
+            role = article_override[article_role]
         if rtl:
             _set_rtl(paragraph)
         paragraph.paragraph_format.space_after = Pt(profile["space_after"])
@@ -861,7 +890,33 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         is_list = role in ("bullet_item", "numbered_item", "list_item", "implicit_list_item") or bool(
             re.match(r"^\s*([•●▪◦\-–]|\d+[.)]|[٠-٩]+[.)])\s+", text)
         )
-        if is_title:
+        if article_role == "subtitle" and article_confidence >= 0.70:
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            paragraph.paragraph_format.space_after = Pt(10)
+            for run in paragraph.runs:
+                _font(run, profile["heading_size"], False,
+                      tuple(profile.get("body_color", (85, 95, 105))), profile.get("font_name", "Arial"))
+                run.italic = True
+        elif article_role == "callout" and article_confidence >= 0.90:
+            _shade_paragraph(paragraph, profile.get("table_fill", "E8F1F8"))
+            paragraph.paragraph_format.right_indent = Cm(0.25)
+            paragraph.paragraph_format.space_before = Pt(5)
+            paragraph.paragraph_format.space_after = Pt(8)
+            for run in paragraph.runs:
+                _font(run, profile["font_size"], True, tuple(profile["accent"]), profile.get("font_name", "Arial"))
+        elif article_role == "conclusion" and article_confidence >= 0.90:
+            paragraph.paragraph_format.space_before = Pt(7)
+            paragraph.paragraph_format.space_after = Pt(9)
+            for run in paragraph.runs:
+                _font(run, profile["font_size"], True,
+                      tuple(profile.get("heading_color", profile["accent"])), profile.get("font_name", "Arial"))
+        elif article_role == "intro" and article_confidence >= 0.68:
+            paragraph.paragraph_format.space_after = Pt(profile["space_after"] + 3)
+            paragraph.paragraph_format.line_spacing = max(profile["line_spacing"], 1.25)
+            for run in paragraph.runs:
+                _font(run, profile["font_size"] + 1, color=tuple(profile.get("body_color", (38,50,56))),
+                      font_name=profile.get("font_name", "Arial"))
+        elif is_title:
             paragraph.paragraph_format.space_before = Pt(5)
             paragraph.paragraph_format.space_after = Pt(14)
             paragraph.paragraph_format.keep_with_next = True
