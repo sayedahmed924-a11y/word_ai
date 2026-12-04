@@ -62,6 +62,17 @@ def structure_preview_api():
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
 
+@app.post("/api/article/analyze")
+def article_analyze_api():
+    """Run Arabic article/context analysis locally and return an explainable report."""
+    try:
+        source = save_upload(request.files.get("document"), {".docx"})
+        from article_intelligence import analyze_docx
+        report = analyze_docx(source)
+        return jsonify({"ok": True, "analysis": report})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
 @app.post("/api/structure/feedback")
 def structure_feedback_api():
     """Save one user-confirmed paragraph role correction locally."""
