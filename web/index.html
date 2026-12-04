@@ -33,7 +33,7 @@ footer{text-align:center;padding:10px;color:var(--muted);font-size:12px}
 </style>
 </head>
 <body>
-<header><div class="head"><h1>Word AI — التنسيق الذكي</h1><p>تنسيق ملفات Word باللغة العربية، والتعلم من نماذجك، وتحسين فهم بنية المستند محليًا دون إرسال ملفاتك إلى الإنترنت.</p></div></header>
+<header><div class="head"><h1>Word AI — التنسيق الذكي</h1><p>محرك عربي جاهز مسبقًا لتنسيق ملفات Word وفهم العناوين والفقرات والقوائم والجداول محليًا. لا تحتاج إلى تدريبه قبل الاستخدام.</p></div></header>
 <main>
 <section class="card">
 <h2>حالة النظام</h2>
@@ -58,15 +58,15 @@ footer{text-align:center;padding:10px;color:var(--muted);font-size:12px}
 </section>
 
 <section class="card">
-<h2>2. بناء مكتبة تنسيق من ملفاتك</h2>
-<label for="examples">اختر نماذج Word أو HTML منسقة مسبقًا</label>
+<h2>2. تحسين اختياري من نماذجك (ليس مطلوبًا للتشغيل)</h2>
+<label for="examples">يمكنك إضافة نماذجك لاحقًا لتخصيص المظهر — المحرك يعمل دونها</label>
 <input id="examples" type="file" accept=".docx,.html,.htm" multiple>
 <div class="grid">
 <div><label for="name">اسم مكتبة التنسيق</label><input id="name" value="my_style" maxlength="60"></div>
 <div><label for="type">نوع المستند (اختياري)</label><input id="type" placeholder="مثل: كشوف الطلاب أو التقارير"></div>
 </div>
-<p class="muted">تُحلل النماذج محليًا وتُحفظ المكتبة داخل مجلد web_workspace بجانب البرنامج. جودة التعلم تتحسن كلما كانت النماذج متنوعة وواضحة ومتقاربة في نوع المستند.</p>
-<div class="actions"><button id="trainBtn" type="button">تعلم من النماذج المختارة</button></div>
+<p class="muted">هذه خطوة اختيارية فقط. يأتي البرنامج بقوالب عربية مسبقة للتقارير وشؤون الطلاب والخطابات ومحاضر الاجتماعات وكشوف البيانات والمستندات العامة.</p>
+<div class="actions"><button id="trainBtn" type="button">خصص مظهر البرنامج من نماذجك</button></div>
 <div id="trainResult" class="result" aria-live="polite"></div>
 </section>
 
