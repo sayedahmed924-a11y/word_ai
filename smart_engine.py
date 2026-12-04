@@ -869,6 +869,20 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             for run in paragraph.runs:
                 _font(run, profile["font_size"], color=tuple(profile.get("body_color", (38,50,56))),
                       font_name=profile.get("font_name", "Arial"))
+        elif role == "caption":
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            paragraph.paragraph_format.space_before = Pt(4)
+            paragraph.paragraph_format.space_after = Pt(8)
+            for run in paragraph.runs:
+                _font(run, max(9, profile["font_size"] - 1), False,
+                      tuple(profile.get("body_color", (70,80,90))), profile.get("font_name", "Arial"))
+        elif role == "quote":
+            paragraph.paragraph_format.right_indent = Cm(0.7)
+            paragraph.paragraph_format.left_indent = Cm(0.4)
+            for run in paragraph.runs:
+                _font(run, profile["font_size"], False,
+                      tuple(profile.get("body_color", (38,50,56))), profile.get("font_name", "Arial"))
+                run.italic = True
         elif role in ("table_candidate", "table_row_candidate"):
             # Keep table conversion opt-in; never infer a destructive layout change.
             paragraph.paragraph_format.right_indent = Cm(0.25)
