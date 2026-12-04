@@ -25,6 +25,16 @@ class ParagraphRoleTests(unittest.TestCase):
         ])["paragraphs"]
         self.assertTrue(all(row["role"] == "table_row_candidate" for row in rows))
 
+    def test_implicit_list_and_caption_detection(self):
+        rows = classify_paragraphs([
+            "مراجعة الطلبات",
+            "فحص المستندات",
+            "اعتماد النتيجة",
+            "جدول رقم ٢",
+        ])["paragraphs"]
+        self.assertTrue(all(rows[i]["role"] == "implicit_list_item" for i in range(3)))
+        self.assertEqual(rows[3]["role"], "caption")
+
     def test_paragraph_text_is_not_modified(self):
         source = ["  الطالب: أحمد  ", "هذه جملة طويلة تشرح سبب الطلب وتفاصيله."]
         classify_paragraphs(source)
