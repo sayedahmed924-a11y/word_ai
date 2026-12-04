@@ -178,7 +178,33 @@ def _learned_role(text, examples, previous="", following=""):
                 "reason":reason}
     return None
 
-def classify_paragraphs(paragraphs, feedback_path=None):
+_ONNX_MODEL_CACHE = {"path": None, "model": None, "error": None}
+
+def _predict_onnx_role(text, previous="", following="", model_path=None):
+    """Use the optional compact ONNX specialist when installed and safely available."""
+    candidate = Path(model_path) if model_path else Path(__file__).resolve().parent / "models" / "model_quantized.onnx"
+    if not candidate.is_file():
+        return None
+    key = str(candidate.resolve())
+    if _ONNX_MODEL_CACHE["path"] != key:
+        _ONNX_MODEL_CACHE.update({"path": key, "model": None, "error": None})
+        try:
+            from arabic_paragraph_onnx_runtime import ArabicParagraphONNX
+            _ONNX_MODEL_CACHE["model"] = ArabicParagraphONNX(candidate)
+        except Exception as exc:
+            _ONNX_MODEL_CACHE["error"] = str(exc)
+    model = _ONNX_MODEL_CACHE.get("model")
+    if model is None:
+        return None
+    try:
+        return model.predict(text, previous=previous, following=following)
+    except Exception as exc:
+        _ONNX_MODEL_CACHE["error"] = str(exc)
+        return None
+
+
+def classify_paragraphs(paragraphs, feedback_path=None, use_onnx=True, onnx_model_path=None,
+                        onnx_confidence_threshold=0.82):
     """Return one role record per paragraph, using adjacent context conservatively."""
     texts = [str(getattr(p, "text", p) or "") for p in paragraphs]
     nonempty = [i for i, value in enumerate(texts) if value.strip()]
@@ -242,6 +268,33 @@ def classify_paragraphs(paragraphs, feedback_path=None):
             results[i] = {"role":"caption", "confidence":0.91, "reason":"تسمية شكل أو جدول"}
         elif value.strip().startswith(("«", "“", '"')) and value.strip().endswith(("»", "”", '"')):
             results[i] = {"role":"quote", "confidence":0.88, "reason":"نص محاط بعلامات اقتباس"}
+    # Optional ONNX specialist: only resolve ambiguous classifications. Explicit
+    # bullets, numbering, labels, captions, quotes and detected table groups stay
+    # under deterministic rules. Human corrections below always take precedence.
+    onnx_applied = 0
+    onnx_unavailable_reason = None
+    if use_onnx:
+        for i, value in enumerate(texts):
+            if not value.strip() or results[i]["role"] not in ("paragraph", "heading_candidate", "title_candidate"):
+                continue
+            prediction = _predict_onnx_role(
+                value, previous=texts[i-1] if i else "",
+                following=texts[i+1] if i+1 < len(texts) else "",
+                model_path=onnx_model_path,
+            )
+            if not prediction:
+                onnx_unavailable_reason = _ONNX_MODEL_CACHE.get("error") or "ملف النموذج غير موجود؛ استمر محرك القواعد."
+                continue
+            predicted_role = prediction.get("role")
+            confidence = float(prediction.get("confidence", 0.0))
+            if predicted_role in ROLE_LABELS and confidence >= float(onnx_confidence_threshold):
+                results[i] = {
+                    "role": predicted_role,
+                    "confidence": round(confidence, 3),
+                    "reason": "تصنيف النموذج العربي المحلي ONNX مع مراعاة السياق",
+                    "source": "onnx_int8",
+                }
+                onnx_applied += 1
     # Apply local corrections only when a previous example is sufficiently similar.
     target = Path(feedback_path) if feedback_path else default_role_feedback_path()
     try:
@@ -274,4 +327,7 @@ def classify_paragraphs(paragraphs, feedback_path=None):
     return {"paragraphs":results, "counts":dict(counts),
             "linguistic_function_counts":dict(linguistic_counts),
             "table_groups":sum(1 for item in results if item["role"]=="table_row_candidate")//3,
-            "learned_corrections_applied":learned_count}
+            "learned_corrections_applied":learned_count,
+            "onnx_model_applied":onnx_applied,
+            "onnx_model_available":_ONNX_MODEL_CACHE.get("model") is not None,
+            "onnx_unavailable_reason":onnx_unavailable_reason}
