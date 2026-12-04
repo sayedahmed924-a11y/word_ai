@@ -91,7 +91,7 @@ def _hashed_features(text):
     for word in words:
         if len(word) >= 2:
             features.add(hashlib.sha256(("w:" + word).encode("utf-8")).hexdigest()[:20])
-    compact = re.sub(r"\\s+", "", normalized)
+    compact = re.sub(r"\s+", "", normalized)
     for n in (3, 4):
         for i in range(max(0, len(compact) - n + 1)):
             features.add(hashlib.sha256(("c:" + compact[i:i+n]).encode("utf-8")).hexdigest()[:20])
