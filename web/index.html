@@ -1,83 +1,100 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Word AI | تنسيق ذكي دون إنترنت</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#173b5e">
+<title>Word AI | التنسيق الذكي للمستندات</title>
 <style>
-:root{--navy:#173b5e;--blue:#2878a8;--bg:#f3f6fa;--line:#dce4ed;--ink:#203247}
+:root{--navy:#173b5e;--blue:#2878a8;--cyan:#eaf4fa;--bg:#f3f6fa;--line:#dce4ed;--ink:#203247;--muted:#66788a;--green:#17633e;--red:#a32d35;--gold:#805c13}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Tahoma,Arial,sans-serif}
-header{background:linear-gradient(120deg,#143653,#2878a8);color:white;padding:25px 18px}
-header h1{margin:0 0 8px;font-size:25px}header p{margin:0;opacity:.9}
-main{max-width:900px;margin:22px auto;padding:0 14px}.card{background:white;border:1px solid var(--line);border-radius:15px;padding:20px;margin-bottom:16px;box-shadow:0 4px 16px #183b5e0b}
-h2{font-size:18px;margin:0 0 15px;color:var(--navy)}label{display:block;font-weight:bold;margin:12px 0 7px}
-input,select{width:100%;padding:12px;border:1px solid #cbd6e2;border-radius:9px;background:white;font:inherit}
-button{border:0;border-radius:9px;padding:12px 18px;background:var(--blue);color:white;font:inherit;font-weight:bold;cursor:pointer;margin-top:14px}
-button:disabled{opacity:.55;cursor:wait}.muted{color:#66788a;font-size:13px;line-height:1.7}
-.status{padding:10px;border-radius:9px;background:#edf5fa;margin-top:12px;white-space:pre-wrap}
-#result{margin-top:14px;line-height:1.8;overflow-wrap:anywhere}.pill{display:inline-block;padding:4px 9px;border-radius:20px;background:#e6f4ed;color:#17633e;font-size:12px}
-a{color:#176b9b;font-weight:bold}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-@media(max-width:600px){.grid{grid-template-columns:1fr}header h1{font-size:21px}.card{padding:16px}}
-</style></head>
+header{background:linear-gradient(120deg,#143653,#2878a8);color:#fff;padding:26px 18px}
+.head{max-width:1040px;margin:auto}header h1{margin:0 0 8px;font-size:26px}header p{margin:0;opacity:.9;line-height:1.8}
+main{max-width:1040px;margin:22px auto;padding:0 14px 35px}
+.card{background:#fff;border:1px solid var(--line);border-radius:15px;padding:20px;margin-bottom:16px;box-shadow:0 4px 16px #183b5e0b}
+h2{font-size:18px;margin:0 0 13px;color:var(--navy)}h3{font-size:15px;margin:0 0 8px}
+label{display:block;font-weight:bold;margin:12px 0 7px}
+input,select{width:100%;padding:12px;border:1px solid #cbd6e2;border-radius:9px;background:#fff;color:var(--ink);font:inherit;min-height:44px}
+button{border:0;border-radius:9px;padding:12px 18px;background:var(--blue);color:white;font:inherit;font-weight:bold;cursor:pointer;margin-top:13px;min-height:44px}
+button.secondary{background:#eaf1f6;color:var(--navy)}button:disabled{opacity:.55;cursor:wait}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.muted{color:var(--muted);font-size:13px;line-height:1.8}
+.status{padding:13px;border-radius:10px;background:#edf5fa;margin-top:12px;white-space:pre-wrap;line-height:1.9;overflow-wrap:anywhere}
+.status.good{background:#eaf5ef;color:var(--green)}.status.bad{background:#fff0f0;color:var(--red)}
+.pill{display:inline-block;padding:4px 9px;border-radius:20px;background:#e6f4ed;color:var(--green);font-size:12px}
+.actions{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.actions button{margin-top:8px}
+.result{margin-top:13px;line-height:1.8;overflow-wrap:anywhere}.result a{color:#176b9b;font-weight:bold}
+.notice{background:#fff8e8;border:1px solid #f0dfb5;padding:11px;border-radius:9px;color:#72551c;font-size:13px;line-height:1.8;margin-top:12px}
+.paragraph-card{border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;background:#fbfdff}
+.paragraph-text{white-space:pre-wrap;line-height:1.8;margin-bottom:8px;overflow-wrap:anywhere}
+.paragraph-meta{font-size:12px;color:var(--muted);line-height:1.8}
+a{overflow-wrap:anywhere}
+footer{text-align:center;padding:10px;color:var(--muted);font-size:12px}
+@media(max-width:650px){.grid{grid-template-columns:1fr}header h1{font-size:21px}.card{padding:16px}main{margin-top:14px}}
+</style>
+</head>
 <body>
-<header><h1>Word AI — التنسيق الذكي</h1><p>واجهة عربية محلية لتنسيق ملفات Word والتعلم من نماذجك، دون إنترنت.</p></header>
+<header><div class="head"><h1>Word AI — التنسيق الذكي</h1><p>تنسيق ملفات Word باللغة العربية، والتعلم من نماذجك، وتحسين فهم بنية المستند محليًا دون إرسال ملفاتك إلى الإنترنت.</p></div></header>
 <main>
-<section class="card"><h2>حالة المحركات</h2><div id="status" class="status">جارٍ الاتصال بالمحرك المحلي...</div></section>
-<section class="card"><h2>1. تنسيق ملف Word</h2>
-<label for="doc">اختر ملف Word بصيغة DOCX</label><input id="doc" type="file" accept=".docx">
-<div class="grid"><div><label for="profile">نمط التنسيق</label><select id="profile"><option value="auto">ذكي — يحدد النمط تلقائيًا</option><option value="official">مستند رسمي</option><option value="report">تقرير إداري</option><option value="minutes">محضر اجتماع</option><option value="data">كشف بيانات</option></select></div>
-<div><label for="tables">الجداول</label><select id="tables"><option value="true">تنسيق الجداول الموجودة</option><option value="false">عدم تغيير الجداول</option></select></div></div>
-<p class="muted">يحافظ النظام على النص الأصلي، ولا يحول الفقرات إلى جداول تلقائيًا. يُنشئ ملفًا جديدًا ولا يستبدل الأصل.</p>
-<button id="formatBtn" onclick="formatDoc()">تنسيق الملف الآن</button><div id="formatResult"></div>
+<section class="card">
+<h2>حالة النظام</h2>
+<div id="status" class="status">جارٍ فحص المحرك المحلي...</div>
+<p class="muted">يجب تشغيل البرنامج على Windows أولًا باستخدام start_html.bat، ثم فتح هذه الصفحة من المتصفح. بعد تثبيت المتطلبات يمكن استخدامه دون اتصال بالإنترنت.</p>
+<div class="actions"><button class="secondary" id="refreshStatus" type="button">تحديث الحالة</button></div>
 </section>
-<section class="card"><h2>2. علّم النظام من نماذجك</h2>
-<label for="examples">اختر ملفات Word أو HTML منسقة باحتراف</label><input id="examples" type="file" accept=".docx,.html,.htm" multiple>
-<label for="name">اسم مكتبة التنسيق</label><input id="name" value="my_style" maxlength="60">
-<label for="type">نوع المستند (اختياري)</label><input id="type" placeholder="مثال: كشوف الطلاب أو التقارير الإدارية">
-<p class="muted">يتم حفظ ملف التعلم محليًا داخل مجلد البرنامج على Windows.</p>
-<button id="trainBtn" onclick="trainStyle()">تعلم من النماذج</button><div id="trainResult"></div>
+
+<section class="card">
+<h2>1. تنسيق ملف Word</h2>
+<label for="doc">ملف المستند الأصلي (DOCX)</label>
+<input id="doc" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+<div class="grid">
+<div><label for="profile">أسلوب التنسيق</label><select id="profile">
+<option value="auto">ذكي — اختيار تلقائي</option><option value="official">مستند رسمي</option><option value="report">تقرير إداري</option><option value="minutes">محضر اجتماع</option><option value="data">كشف بيانات</option>
+</select></div>
+<div><label for="tables">الجداول الموجودة</label><select id="tables"><option value="true">تنسيق الجداول</option><option value="false">الحفاظ على تنسيقها الحالي</option></select></div>
+</div>
+<p class="muted">ينشئ النظام نسخة جديدة ولا يستبدل الملف الأصلي. يحافظ على النصوص والأسماء والأرقام والبيانات، ولا يحول الفقرات إلى جداول تلقائيًا.</p>
+<div class="actions"><button id="formatBtn" type="button">تنسيق المستند</button></div>
+<div id="formatResult" class="result" aria-live="polite"></div>
 </section>
-<section class="card"><h2>3. علّم النظام تصنيف الفقرات</h2>
-<label for="reviewDoc">اختر ملف Word لمراجعة فهم العناوين والفقرات والقوائم والجداول</label>
+
+<section class="card">
+<h2>2. بناء مكتبة تنسيق من ملفاتك</h2>
+<label for="examples">اختر نماذج Word أو HTML منسقة مسبقًا</label>
+<input id="examples" type="file" accept=".docx,.html,.htm" multiple>
+<div class="grid">
+<div><label for="name">اسم مكتبة التنسيق</label><input id="name" value="my_style" maxlength="60"></div>
+<div><label for="type">نوع المستند (اختياري)</label><input id="type" placeholder="مثل: كشوف الطلاب أو التقارير"></div>
+</div>
+<p class="muted">تُحلل النماذج محليًا وتُحفظ المكتبة داخل مجلد web_workspace بجانب البرنامج. جودة التعلم تتحسن كلما كانت النماذج متنوعة وواضحة ومتقاربة في نوع المستند.</p>
+<div class="actions"><button id="trainBtn" type="button">تعلم من النماذج المختارة</button></div>
+<div id="trainResult" class="result" aria-live="polite"></div>
+</section>
+
+<section class="card">
+<h2>3. مراجعة فهم المستند وتصحيح التصنيفات</h2>
+<label for="reviewDoc">اختر ملف Word لتحليل بنية فقراته</label>
 <input id="reviewDoc" type="file" accept=".docx">
-<button id="analyzeBtn" onclick="analyzeStructure()">تحليل بنية المستند</button>
-<div id="structureResult"></div>
-<p class="muted">عدّل التصنيف الخاطئ ثم اضغط حفظ التصحيح. يتعلم النظام محليًا من تصحيحاتك ومن سياق الفقرة السابقة واللاحقة، ويحفظ بصمات رقمية فقط دون تخزين نصوص الفقرات.</p>
+<p class="muted">يعرض النظام التصنيف المقترح لكل فقرة: عنوان رئيسي، عنوان فرعي، فقرة، قائمة، تسمية أو اقتباس. راجع النتيجة وعدّل التصنيف عند الحاجة ثم احفظ التصحيح ليتعلم منه المحرك محليًا.</p>
+<div class="actions"><button id="analyzeBtn" type="button">تحليل بنية المستند</button></div>
+<div id="structureResult" class="result" aria-live="polite"></div>
 </section>
-<p class="muted">هذه الصفحة واجهة فقط؛ يجب تشغيل الخادم المحلي على جهاز Windows أولًا. لا ترفع مستندات الطلاب إلى أي موقع.</p>
+<div class="notice">تنبيه خصوصية: لا تُرسل هذه الصفحة ملفاتك إلى خدمة سحابية. احتفظ بنسخة احتياطية من المستندات المهمة، وراجع الناتج قبل استخدامه رسميًا.</div>
+<footer>Word AI — يعمل عبر محرك محلي على جهازك</footer>
 </main>
 <script>
-const roleNames={title:'عنوان رئيسي',heading:'عنوان فرعي',paragraph:'فقرة',bullet_item:'قائمة منقطة',numbered_item:'قائمة مرقمة',list_item:'عنصر قائمة',implicit_list_item:'عنصر قائمة مستنتج',table_candidate:'حقل مرشح لجدول',table_row_candidate:'صف مرشح لجدول',caption:'تسمية شكل أو جدول',quote:'اقتباس'};
-async function analyzeStructure(){
- const file=document.getElementById('reviewDoc').files[0];if(!file){alert('اختر ملف DOCX');return}
- const btn=document.getElementById('analyzeBtn'),out=document.getElementById('structureResult');btn.disabled=true;out.textContent='جارٍ تحليل الفقرات...';
- try{
-  const fd=new FormData();fd.append('document',file);
-  const response=await fetch('/api/structure/preview',{method:'POST',body:fd});const data=await response.json();if(!data.ok)throw Error(data.error);
-  out.replaceChildren();
-  const note=document.createElement('p');note.className='muted';note.textContent='عدد الفقرات: '+data.paragraphs.length+' — تصحيحات سابقة مطبقة: '+data.learned_corrections_applied;out.appendChild(note);
-  data.paragraphs.forEach(item=>{
-   const card=document.createElement('div');card.style.cssText='border:1px solid #dce4ed;border-radius:10px;padding:12px;margin:10px 0;background:#fbfdff';
-   const txt=document.createElement('div');txt.textContent=item.text;txt.style.cssText='white-space:pre-wrap;line-height:1.7;margin-bottom:8px';card.appendChild(txt);
-   const meta=document.createElement('div');meta.className='muted';meta.textContent='التصنيف الحالي: '+(roleNames[item.role]||item.role)+' — الثقة: '+Math.round(item.confidence*100)+'% — '+item.reason;card.appendChild(meta);
-   const ling=item.linguistic_analysis||{};const grammar=ling.grammar_signals||{};
-   const functionNames={definition:'تعريف',cause:'سبب',effect:'نتيجة',contrast:'استدراك أو مقارنة',condition:'شرط',addition:'إضافة',sequence:'ترتيب',purpose:'غرض',example:'مثال',conclusion:'استنتاج'};
-   const sentenceNames={statement:'خبر أو شرح',question:'سؤال',instruction:'تعليمات',prohibition:'منع أو حظر',definition:'تعريف',example:'مثال',label_or_heading:'عبارة عنوان أو تسمية'};
-   const functions=(ling.discourse_functions||[]).map(x=>functionNames[x.function]||x.function);
-   const signals=document.createElement('div');signals.className='muted';
-   signals.style.cssText='margin-top:6px;padding:7px;background:#f0f5fa;border-radius:7px';
-   signals.textContent='الفهم اللغوي: '+(sentenceNames[ling.sentence_type]||'جملة')+(functions.length?' — دلالة: '+functions.join('، '):'')+' — عدد الكلمات: '+(grammar.word_count||0);
-   card.appendChild(signals);
-   const select=document.createElement('select');select.style.marginTop='8px';
-   Object.entries(roleNames).forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;select.appendChild(option)});
-   select.value=item.role;card.appendChild(select);
-   const save=document.createElement('button');save.textContent='حفظ التصحيح والتعلم';save.style.marginTop='8px';
-   save.onclick=async()=>{save.disabled=true;try{const position=data.paragraphs.findIndex(x=>x.index===item.index);const previous=position>0?data.paragraphs[position-1].text:'';const following=position>=0&&position+1<data.paragraphs.length?data.paragraphs[position+1].text:'';const r=await fetch('/api/structure/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:item.text,role:select.value,previous,following})});const d=await r.json();if(!d.ok)throw Error(d.error);meta.textContent='تم حفظ التصحيح مع سياقه. أمثلة التعلم المحلية: '+d.result.examples;save.textContent='تم الحفظ ✓';}catch(e){meta.textContent='تعذر الحفظ: '+e.message;save.disabled=false}};
-   card.appendChild(save);out.appendChild(card);
-  });
- }catch(e){out.textContent='خطأ: '+e.message}finally{btn.disabled=false}
-}
-async function checkStatus(){try{const r=await fetch('/api/status');const d=await r.json();document.getElementById('status').textContent=d.ok?'المحرك المحلي متصل ✓\n'+Object.entries(d.engines).map(([k,v])=>k+': '+(v?'متاح':'غير متاح')).join('\n'):'تعذر الاتصال';}catch(e){document.getElementById('status').textContent='المحرك غير متصل. شغّل start_html.bat ثم افتح http://127.0.0.1:8765';}}
-async function formatDoc(){const f=document.getElementById('doc').files[0];if(!f){alert('اختر ملف DOCX أولاً');return}const b=document.getElementById('formatBtn'),out=document.getElementById('formatResult');b.disabled=true;out.textContent='جارٍ التنسيق...';try{const fd=new FormData();fd.append('document',f);fd.append('profile',document.getElementById('profile').value);fd.append('tables',document.getElementById('tables').value);const r=await fetch('/api/format',{method:'POST',body:fd});const d=await r.json();if(!d.ok)throw Error(d.error);out.innerHTML='اكتمل التنسيق. <a href="'+d.download+'">تحميل ملف Word المنسق</a><div class="muted">تقرير المحرك: '+JSON.stringify(d.report)+'</div>';}catch(e){out.textContent='خطأ: '+e.message;}finally{b.disabled=false}}
-async function trainStyle(){const files=document.getElementById('examples').files;if(!files.length){alert('اختر نماذج Word أو HTML');return}const b=document.getElementById('trainBtn'),out=document.getElementById('trainResult');b.disabled=true;out.textContent='جارٍ التعلم من النماذج...';try{const fd=new FormData();for(const f of files)fd.append('examples',f);fd.append('name',document.getElementById('name').value);fd.append('type',document.getElementById('type').value);const r=await fetch('/api/train',{method:'POST',body:fd});const d=await r.json();if(!d.ok)throw Error(d.error);out.textContent='تم تحديث مكتبة التنسيق محليًا.\n'+JSON.stringify(d.result,null,2);if(d.onnx_model&&d.onnx_model.download){out.innerHTML+='\\n<br><span class="pill">تم إنشاء نموذج ONNX مكمّم</span> <a href="'+d.onnx_model.download+'">تحميل النموذج</a>';}else if(d.onnx_model){out.textContent+='\\nحالة ONNX: '+d.onnx_model.message;};if(d.arabic_semantic_model&&d.arabic_semantic_model.download){out.innerHTML+='<br><span class="pill">نموذج الفهم اللغوي العربي INT8</span> <a href="'+d.arabic_semantic_model.download+'">تحميل النموذج اللغوي</a><div class="muted">الفئات: '+d.arabic_semantic_model.labels.join('، ')+'</div>';}else if(d.arabic_semantic_model){out.innerHTML+='<div class="muted">لم يُنشأ النموذج اللغوي: '+d.arabic_semantic_model.message+'</div>';}}catch(e){out.textContent='خطأ: '+e.message;}finally{b.disabled=false}}
-checkStatus();
-</script></body></html>
+"use strict";
+const roleNames={title:"عنوان رئيسي",heading:"عنوان فرعي",paragraph:"فقرة",bullet_item:"قائمة منقطة",numbered_item:"قائمة مرقمة",list_item:"عنصر قائمة",implicit_list_item:"عنصر قائمة مستنتج",table_candidate:"حقل مرشح لجدول",table_row_candidate:"صف مرشح لجدول",caption:"تسمية شكل أو جدول",quote:"اقتباس"};
+const engineNames={offline:"وضع التشغيل المحلي",rule_formatter:"محرك التنسيق الأساسي",html_docx_style_learning:"التعلم من Word وHTML",neural_style_learning:"التعلم العصبي للتنسيق",semantic_classifier:"مصنف الأنواع الدلالية",feedback_memory:"ذاكرة التصحيحات",paragraph_onnx_model_file:"ملف نموذج ONNX للفقرات",style_recommender:"اقتراح الأنماط",quality_assessment:"تقييم الجودة",automatic_format_repair:"إصلاح التنسيق",optional_llm:"نموذج لغوي اختياري"};
+const $=id=>document.getElementById(id);
+function showMessage(target,message,kind){target.replaceChildren();const box=document.createElement("div");box.className="status"+(kind?" "+kind:"");box.textContent=message;target.appendChild(box)}
+async function apiJson(url,options){const response=await fetch(url,options);let data;try{data=await response.json()}catch(_){throw Error("استجابة غير مفهومة من الخادم المحلي.")}if(!response.ok||!data.ok)throw Error(data.error||("تعذر تنفيذ الطلب ("+response.status+")"));return data}
+async function checkStatus(){const box=$("status");showMessage(box,"جارٍ فحص المحركات...");try{const data=await apiJson("/api/status");const rows=Object.entries(data.engines||{}).map(([key,value])=>(value?"✓ ":"— ")+(engineNames[key]||key)+": "+(value?"متاح":"غير متاح"));showMessage(box,rows.join("\n"),"good");}catch(error){showMessage(box,"المحرك المحلي غير متصل.\nشغّل start_html.bat على جهاز Windows ثم افتح http://127.0.0.1:8765\n\nالتفاصيل: "+error.message,"bad")}}
+function selectedFile(id,extensions){const file=$(id).files[0];if(!file)throw Error("اختر الملف أولًا.");const ext=file.name.toLowerCase().split(".").pop();if(!extensions.includes(ext))throw Error("نوع الملف غير مدعوم.");if(file.size>40*1024*1024)throw Error("حجم الملف أكبر من الحد المسموح (40 ميجابايت).");return file}
+function addDownload(target,url,label){const link=document.createElement("a");link.href=url;link.textContent=label;link.download="";link.rel="noopener";target.appendChild(link)}
+async function formatDoc(){const button=$("formatBtn"),out=$("formatResult");button.disabled=true;showMessage(out,"جارٍ تحليل المستند وتنسيقه...");try{const file=selectedFile("doc",["docx"]);const form=new FormData();form.append("document",file);form.append("profile",$("profile").value);form.append("tables",$("tables").value);const data=await apiJson("/api/format",{method:"POST",body:form});out.replaceChildren();const message=document.createElement("div");message.className="status good";message.textContent="اكتمل التنسيق. تم إنشاء نسخة جديدة مع الاحتفاظ بالملف الأصلي.";out.appendChild(message);const linkBox=document.createElement("p");linkBox.className="actions";addDownload(linkBox,data.download,"تحميل ملف Word المنسق");out.appendChild(linkBox);const report=document.createElement("details");const summary=document.createElement("summary");summary.textContent="تفاصيل تقرير التنسيق";report.appendChild(summary);const pre=document.createElement("pre");pre.className="muted";pre.style.whiteSpace="pre-wrap";pre.textContent=JSON.stringify(data.report,null,2);report.appendChild(pre);out.appendChild(report)}catch(error){showMessage(out,"تعذر التنسيق: "+error.message,"bad")}finally{button.disabled=false}}
+async function trainStyle(){const button=$("trainBtn"),out=$("trainResult"),files=[...$("examples").files];button.disabled=true;showMessage(out,"جارٍ قراءة النماذج وبناء مكتبة التنسيق...");try{if(!files.length)throw Error("اختر ملف Word أو HTML واحدًا على الأقل.");if(files.some(f=>f.size>40*1024*1024))throw Error("يوجد ملف يتجاوز 40 ميجابايت.");const name=$("name").value.trim();if(!name)throw Error("اكتب اسمًا لمكتبة التنسيق.");const form=new FormData();files.forEach(file=>form.append("examples",file));form.append("name",name);form.append("type",$("type").value.trim());const data=await apiJson("/api/train",{method:"POST",body:form});out.replaceChildren();const success=document.createElement("div");success.className="status good";success.textContent="تم تحديث مكتبة التنسيق محليًا. عدد النماذج: "+files.length;out.appendChild(success);const pre=document.createElement("pre");pre.className="muted";pre.style.whiteSpace="pre-wrap";pre.textContent=JSON.stringify(data.result,null,2);out.appendChild(pre);for(const [key,label] of [["onnx_model","نموذج ONNX للتنسيق"],["arabic_semantic_model","نموذج الفهم الدلالي العربي"]]){const model=data[key];if(!model)continue;const p=document.createElement("p");p.className="muted";p.textContent=label+": "+(model.available?"تم إنشاؤه":"غير متاح — "+(model.message||"بيانات التدريب غير كافية"));if(model.download){p.append(" ");addDownload(p,model.download,"تحميل النموذج");}out.appendChild(p)}}catch(error){showMessage(out,"تعذر التعلم: "+error.message,"bad")}finally{button.disabled=false}}
+async function analyzeStructure(){const button=$("analyzeBtn"),out=$("structureResult");button.disabled=true;showMessage(out,"جارٍ تحليل الفقرات وفهم سياقها...");try{const file=selectedFile("reviewDoc",["docx"]);const form=new FormData();form.append("document",file);const data=await apiJson("/api/structure/preview",{method:"POST",body:form});out.replaceChildren();const intro=document.createElement("div");intro.className="status";intro.textContent="عدد الفقرات: "+data.paragraphs.length+" — التصحيحات السابقة المطبقة: "+data.learned_corrections_applied;out.appendChild(intro);data.paragraphs.forEach((item,index)=>{const card=document.createElement("div");card.className="paragraph-card";const text=document.createElement("div");text.className="paragraph-text";text.textContent=item.text;card.appendChild(text);const meta=document.createElement("div");meta.className="paragraph-meta";meta.textContent="التصنيف الحالي: "+(roleNames[item.role]||item.role)+" — الثقة: "+Math.round((item.confidence||0)*100)+"% — "+(item.reason||"");card.appendChild(meta);const ling=item.linguistic_analysis||{},grammar=ling.grammar_signals||{};const functions=(ling.discourse_functions||[]).map(x=>x.function).filter(Boolean);const linguistic=document.createElement("div");linguistic.className="paragraph-meta";linguistic.textContent="التحليل اللغوي: نوع الجملة "+(ling.sentence_type||"غير محدد")+" — مؤشرات الدلالة: "+(functions.join("، ")||"لا توجد")+" — الكلمات: "+(grammar.word_count||0);card.appendChild(linguistic);const select=document.createElement("select");select.setAttribute("aria-label","التصنيف الصحيح للفقرة "+(index+1));Object.entries(roleNames).forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;select.appendChild(option)});select.value=item.role;card.appendChild(select);const save=document.createElement("button");save.type="button";save.textContent="حفظ التصحيح والتعلم";save.onclick=async()=>{save.disabled=true;try{const previous=index>0?data.paragraphs[index-1].text:"";const following=index+1<data.paragraphs.length?data.paragraphs[index+1].text:"";const result=await apiJson("/api/structure/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:item.text,role:select.value,previous,following})});meta.textContent="تم حفظ التصحيح. عدد أمثلة التعلم المحلية: "+result.result.examples;save.textContent="تم الحفظ ✓"}catch(error){meta.textContent="تعذر حفظ التصحيح: "+error.message;save.disabled=false}};card.appendChild(save);out.appendChild(card)})}catch(error){showMessage(out,"تعذر تحليل المستند: "+error.message,"bad")}finally{button.disabled=false}}
+$("refreshStatus").addEventListener("click",checkStatus);$("formatBtn").addEventListener("click",formatDoc);$("trainBtn").addEventListener("click",trainStyle);$("analyzeBtn").addEventListener("click",analyzeStructure);checkStatus();
+</script>
+</body>
+</html>
