@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Word AI | تنسيق ذكي دون إنترنت</title>
+<style>
+:root{--navy:#173b5e;--blue:#2878a8;--bg:#f3f6fa;--line:#dce4ed;--ink:#203247}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Tahoma,Arial,sans-serif}
+header{background:linear-gradient(120deg,#143653,#2878a8);color:white;padding:25px 18px}
+header h1{margin:0 0 8px;font-size:25px}header p{margin:0;opacity:.9}
+main{max-width:900px;margin:22px auto;padding:0 14px}.card{background:white;border:1px solid var(--line);border-radius:15px;padding:20px;margin-bottom:16px;box-shadow:0 4px 16px #183b5e0b}
+h2{font-size:18px;margin:0 0 15px;color:var(--navy)}label{display:block;font-weight:bold;margin:12px 0 7px}
+input,select{width:100%;padding:12px;border:1px solid #cbd6e2;border-radius:9px;background:white;font:inherit}
+button{border:0;border-radius:9px;padding:12px 18px;background:var(--blue);color:white;font:inherit;font-weight:bold;cursor:pointer;margin-top:14px}
+button:disabled{opacity:.55;cursor:wait}.muted{color:#66788a;font-size:13px;line-height:1.7}
+.status{padding:10px;border-radius:9px;background:#edf5fa;margin-top:12px;white-space:pre-wrap}
+#result{margin-top:14px;line-height:1.8;overflow-wrap:anywhere}.pill{display:inline-block;padding:4px 9px;border-radius:20px;background:#e6f4ed;color:#17633e;font-size:12px}
+a{color:#176b9b;font-weight:bold}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:600px){.grid{grid-template-columns:1fr}header h1{font-size:21px}.card{padding:16px}}
+</style></head>
+<body>
+<header><h1>Word AI — التنسيق الذكي</h1><p>واجهة عربية محلية لتنسيق ملفات Word والتعلم من نماذجك، دون إنترنت.</p></header>
+<main>
+<section class="card"><h2>حالة المحركات</h2><div id="status" class="status">جارٍ الاتصال بالمحرك المحلي...</div></section>
+<section class="card"><h2>1. تنسيق ملف Word</h2>
+<label for="doc">اختر ملف Word بصيغة DOCX</label><input id="doc" type="file" accept=".docx">
+<div class="grid"><div><label for="profile">نمط التنسيق</label><select id="profile"><option value="auto">ذكي — يحدد النمط تلقائيًا</option><option value="official">مستند رسمي</option><option value="report">تقرير إداري</option><option value="minutes">محضر اجتماع</option><option value="data">كشف بيانات</option></select></div>
+<div><label for="tables">الجداول</label><select id="tables"><option value="true">تنسيق الجداول الموجودة</option><option value="false">عدم تغيير الجداول</option></select></div></div>
+<p class="muted">يحافظ النظام على النص الأصلي، ولا يحول الفقرات إلى جداول تلقائيًا. يُنشئ ملفًا جديدًا ولا يستبدل الأصل.</p>
+<button id="formatBtn" onclick="formatDoc()">تنسيق الملف الآن</button><div id="formatResult"></div>
+</section>
+<section class="card"><h2>2. علّم النظام من نماذجك</h2>
+<label for="examples">اختر ملفات Word أو HTML منسقة باحتراف</label><input id="examples" type="file" accept=".docx,.html,.htm" multiple>
+<label for="name">اسم مكتبة التنسيق</label><input id="name" value="my_style" maxlength="60">
+<label for="type">نوع المستند (اختياري)</label><input id="type" placeholder="مثال: كشوف الطلاب أو التقارير الإدارية">
+<p class="muted">يتم حفظ ملف التعلم محليًا داخل مجلد البرنامج على Windows.</p>
+<button id="trainBtn" onclick="trainStyle()">تعلم من النماذج</button><div id="trainResult"></div>
+</section>
+<p class="muted">هذه الصفحة واجهة فقط؛ يجب تشغيل الخادم المحلي على جهاز Windows أولًا. لا ترفع مستندات الطلاب إلى أي موقع.</p>
+</main>
+<script>
+async function checkStatus(){try{const r=await fetch('/api/status');const d=await r.json();document.getElementById('status').textContent=d.ok?'المحرك المحلي متصل ✓\n'+Object.entries(d.engines).map(([k,v])=>k+': '+(v?'متاح':'غير متاح')).join('\n'):'تعذر الاتصال';}catch(e){document.getElementById('status').textContent='المحرك غير متصل. شغّل start_html.bat ثم افتح http://127.0.0.1:8765';}}
+async function formatDoc(){const f=document.getElementById('doc').files[0];if(!f){alert('اختر ملف DOCX أولاً');return}const b=document.getElementById('formatBtn'),out=document.getElementById('formatResult');b.disabled=true;out.textContent='جارٍ التنسيق...';try{const fd=new FormData();fd.append('document',f);fd.append('profile',document.getElementById('profile').value);fd.append('tables',document.getElementById('tables').value);const r=await fetch('/api/format',{method:'POST',body:fd});const d=await r.json();if(!d.ok)throw Error(d.error);out.innerHTML='اكتمل التنسيق. <a href="'+d.download+'">تحميل ملف Word المنسق</a><div class="muted">تقرير المحرك: '+JSON.stringify(d.report)+'</div>';}catch(e){out.textContent='خطأ: '+e.message;}finally{b.disabled=false}}
+async function trainStyle(){const files=document.getElementById('examples').files;if(!files.length){alert('اختر نماذج Word أو HTML');return}const b=document.getElementById('trainBtn'),out=document.getElementById('trainResult');b.disabled=true;out.textContent='جارٍ التعلم من النماذج...';try{const fd=new FormData();for(const f of files)fd.append('examples',f);fd.append('name',document.getElementById('name').value);fd.append('type',document.getElementById('type').value);const r=await fetch('/api/train',{method:'POST',body:fd});const d=await r.json();if(!d.ok)throw Error(d.error);out.textContent='تم تحديث مكتبة التنسيق محليًا.\n'+JSON.stringify(d.result,null,2);}catch(e){out.textContent='خطأ: '+e.message;}finally{b.disabled=false}}
+checkStatus();
+</script></body></html>
