@@ -6,6 +6,18 @@ from docx import Document
 from article_intelligence import analyze_article_paragraphs, analyze_docx
 
 
+class ContextualModelIntegrationTests(unittest.TestCase):
+    def test_article_analysis_reports_optional_contextual_model(self):
+        from article_intelligence import analyze_article_paragraphs
+        result = analyze_article_paragraphs([
+            "عنوان المقال",
+            "تتناول هذه الفقرة موضوع التعليم والتطوير.",
+            "وتوضح الفقرة التالية بعض النتائج والتوصيات.",
+        ])
+        self.assertIn("contextual_model_analysis", result)
+        self.assertIn(result["contextual_model_analysis"]["status"],
+                      {"model_not_installed", "ready", "unavailable", "insufficient_text"})
+
 class ArabicArticleIntelligenceTests(unittest.TestCase):
     def test_detects_article_title_and_sections(self):
         result = analyze_article_paragraphs([
