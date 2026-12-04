@@ -35,6 +35,21 @@ class ParagraphRoleTests(unittest.TestCase):
         self.assertTrue(all(rows[i]["role"] == "implicit_list_item" for i in range(3)))
         self.assertEqual(rows[3]["role"], "caption")
 
+    def test_user_correction_is_learned_without_storing_text(self):
+        import tempfile
+        from pathlib import Path
+        from structure_understanding import record_role_correction
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "roles.json"
+            private_text = "صياغة خاصة لا يجب حفظها كنص"
+            saved = record_role_correction(private_text, "heading", path)
+            self.assertEqual(saved["examples"], 1)
+            stored = path.read_text(encoding="utf-8")
+            self.assertNotIn(private_text, stored)
+            result = classify_paragraphs([private_text], feedback_path=path)
+            self.assertEqual(result["paragraphs"][0]["role"], "heading")
+            self.assertEqual(result["learned_corrections_applied"], 1)
+
     def test_paragraph_text_is_not_modified(self):
         source = ["  الطالب: أحمد  ", "هذه جملة طويلة تشرح سبب الطلب وتفاصيله."]
         classify_paragraphs(source)
