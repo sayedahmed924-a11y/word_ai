@@ -63,23 +63,74 @@ def _blocks(document):
         elif node.tag.endswith("}tbl"):
             yield ("table", Table(node, document))
 
+def _cell_kind(value):
+    """Infer a coarse column data type without retaining or changing cell values."""
+    raw = str(value or "").strip()
+    if not raw:
+        return "empty"
+    compact = raw.replace(" ", "")
+    if re.fullmatch(r"[\d٠-٩۰-۹]+(?:[.,٫][\d٠-٩٩۰-۹]+)?%?", compact):
+        return "percentage" if compact.endswith("%") else "number"
+    if re.fullmatch(r"[\d٠-٩۰-۹]{1,4}[/\-][\d٠-٩۰-۹]{1,2}[/\-][\d٠-٩۰-۹]{1,4}", compact):
+        return "date"
+    if re.fullmatch(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", raw):
+        return "email"
+    if re.fullmatch(r"(?:\+?[\d٠-٩۰-۹][\d٠-٩۰-۹\s()-]{6,})", raw):
+        return "phone_or_id"
+    if re.fullmatch(r"[\d٠-٩۰-۹A-Za-z/_-]{4,}", compact) and re.search(r"\d", compact):
+        return "identifier"
+    if any(token in raw for token in ("جنيه", "ريال", "دولار", "درهم", "£", "$", "€")):
+        return "currency"
+    return "text"
+
+
 def _table_info(table, index):
     rows = [[str(cell.text or "").strip() for cell in row.cells] for row in table.rows]
-    candidate = []
-    for row_index, row in enumerate(rows[:4]):
-        nonempty = [_norm(x).strip(" :：") for x in row if x.strip()]
-        known = {"الاسم","اسم الطالب","الرقم الجامعي","الكود","الدرجة","التقدير","المجموع",
-                 "الفرقة","القسم","حالة القيد","النتيجة","البيان","المبلغ","المدفوع",
-                 "المتبقي","الخصم","الإجمالي","التاريخ","الهاتف","التوقيع","الصفة","الحضور"}
-        hits = [x for x in nonempty if x in known]
-        score = len(set(hits))
-        if score > len(candidate):
-            candidate = hits
-            header_row = row_index
-    return {"table": index, "rows": len(rows), "columns": max((len(r) for r in rows), default=0),
-            "header_candidates": candidate[:10], "header_row_candidate": locals().get("header_row"),
-            "empty_rows": sum(not any(x.strip() for x in row) for row in rows),
-            "merged_cell_hint": any(len(set(row)) < len(row) for row in rows if row)}
+    known = {"الاسم","اسم الطالب","الرقم الجامعي","الكود","الدرجة","التقدير","المجموع",
+             "الفرقة","القسم","حالة القيد","النتيجة","البيان","المبلغ","المدفوع",
+             "المتبقي","الخصم","الإجمالي","التاريخ","الهاتف","التوقيع","الصفة","الحضور",
+             "رقم الجلوس","رقم الطالب","المادة","الساعات المعتمدة","التقدير العام"}
+    header_row = None
+    header_hits = []
+    for row_index, row in enumerate(rows[:5]):
+        normalized = [_norm(x).strip(" :：") for x in row if x.strip()]
+        hits = [x for x in normalized if x in known]
+        # Prefer a row with several recognized labels; do not assume the first row is a header.
+        if len(set(hits)) > len(header_hits):
+            header_hits = list(dict.fromkeys(hits))
+            header_row = row_index if hits else None
+
+    width = max((len(row) for row in rows), default=0)
+    column_profiles = []
+    for col_index in range(width):
+        values = [row[col_index] if col_index < len(row) else "" for row in rows]
+        nonempty = [value for value in values if value.strip()]
+        kinds = Counter(_cell_kind(value) for value in nonempty)
+        dominant = kinds.most_common(1)[0][0] if kinds else "empty"
+        ratio = round(kinds[dominant] / len(nonempty), 2) if nonempty else 0
+        column_profiles.append({
+            "column": col_index + 1,
+            "header": (rows[header_row][col_index] if header_row is not None
+                       and col_index < len(rows[header_row]) else ""),
+            "inferred_type": dominant if ratio >= .7 else "mixed",
+            "type_confidence": ratio,
+            "nonempty_cells": len(nonempty),
+        })
+
+    row_widths = [len(row) for row in rows]
+    return {
+        "table": index,
+        "rows": len(rows),
+        "columns": width,
+        "header_candidates": header_hits[:10],
+        "header_row_candidate": header_row,
+        "header_confidence": round(min(1.0, len(header_hits) / 3), 2),
+        "empty_rows": sum(not any(value.strip() for value in row) for row in rows),
+        "empty_cells": sum(not value.strip() for row in rows for value in row),
+        "column_profiles": column_profiles,
+        "inconsistent_row_widths": len(set(row_widths)) > 1 if row_widths else False,
+        "merged_cell_hint": any(len(set(row)) < len(row) for row in rows if row),
+    }
 
 def _paragraph_role(text, index, previous="", following=""):
     raw = str(text or "").strip()
