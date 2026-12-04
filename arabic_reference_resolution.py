@@ -72,7 +72,14 @@ def analyze_arabic_references(text: str) -> dict:
     for sentence_index, sentence in enumerate(sentences):
         tokens = _TOKEN.findall(_norm(sentence))
         for token_index, token in enumerate(tokens):
-            if token not in _PRONOUNS:
+            reference = token
+            # Arabic conjunctions/prepositions are often attached directly:
+            # وهي، وهذا، فذلك، وبها. Resolve only known standalone forms.
+            if reference not in _PRONOUNS and len(reference) > 2 and reference[0] in "وفبكل":
+                candidate = reference[1:]
+                if candidate in _PRONOUNS:
+                    reference = candidate
+            if reference not in _PRONOUNS:
                 continue
             candidates = []
             for item in history[-45:]:
@@ -80,7 +87,7 @@ def analyze_arabic_references(text: str) -> dict:
                 recency = max(0.0, 0.30 - 0.055 * max(0, distance - 1))
                 repetition = min(0.12, mention_counts[item["text"]] * 0.025)
                 subject_hint = 0.16 if item.get("sentence_initial") else 0.0
-                score = 0.40 + recency + repetition + subject_hint + _compatibility(token, item["text"])
+                score = 0.40 + recency + repetition + subject_hint + _compatibility(reference, item["text"])
                 candidates.append((score, item))
             candidates.sort(key=lambda pair: pair[0], reverse=True)
             best = candidates[0] if candidates else None
@@ -100,7 +107,8 @@ def analyze_arabic_references(text: str) -> dict:
                 reason = "لم يظهر مرجع سابق مناسب داخل النص"
             references.append({
                 "sentence_index": sentence_index,
-                "pronoun": token,
+                "pronoun": reference,
+                "surface_form": token,
                 "selected_antecedent": selected,
                 "status": status,
                 "confidence": confidence,
