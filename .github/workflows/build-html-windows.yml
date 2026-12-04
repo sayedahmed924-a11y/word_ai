@@ -1,0 +1,112 @@
+name: Build Offline HTML Windows Package
+
+on:
+  push:
+    branches: [feature/hybrid-engine-integration]
+    paths:
+      - "html_server.py"
+      - "hybrid_engine.py"
+      - "smart_engine.py"
+      - "structure_understanding.py"
+      - "arabic_paragraph_onnx_runtime.py"
+      - "web/**"
+      - "requirements-html.txt"
+      - ".github/workflows/build-html-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: "x64"
+      - name: Install app and packaging dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-html.txt
+          python -m pip install pyinstaller
+      - name: Download previously validated compact Arabic ONNX model
+        uses: actions/download-artifact@v4
+        with:
+          name: arabic-word-ai-100k-training-pack
+          path: model_artifact
+          repository: ${{ github.repository }}
+          run-id: 47408386088
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify model and package resources
+        shell: pwsh
+        run: |
+          if (!(Test-Path "model_artifact/models/model_quantized.onnx")) {
+            Get-ChildItem model_artifact -Recurse | Select-Object FullName
+            throw "Arabic ONNX model was not found in the training artifact."
+          }
+          if (!(Test-Path "model_artifact/models/model_quantized.labels.json")) {
+            throw "Arabic ONNX labels metadata is missing."
+          }
+          New-Item -ItemType Directory -Force -Path models | Out-Null
+          Copy-Item "model_artifact/models/model_quantized.onnx" models/
+          Copy-Item "model_artifact/models/model_quantized.labels.json" models/
+          if (!(Test-Path "web/index.html")) { throw "HTML interface missing." }
+      - name: Compile application
+        run: python -m compileall -q html_server.py hybrid_engine.py smart_engine.py structure_understanding.py arabic_paragraph_onnx_runtime.py
+      - name: Build self-contained onedir application
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --onedir --console --name WordAIWeb --add-data "web;web" --add-data "models;models" --collect-all flask --collect-all werkzeug --collect-all jinja2 --collect-all itsdangerous --collect-all click --collect-all onnxruntime --collect-all numpy --hidden-import smart_engine --hidden-import structure_understanding --hidden-import arabic_linguistics --hidden-import arabic_paragraph_onnx_runtime --hidden-import style_learning --hidden-import neural_style --hidden-import semantic_learning --hidden-import feedback_learning --hidden-import tiny_color_ai --hidden-import tiny_model html_server.py
+      - name: Smoke test packaged executable
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist/WordAIWeb/WordAIWeb.exe" -PassThru -WindowStyle Hidden
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Seconds 1
+              try {
+                $s = Invoke-RestMethod "http://127.0.0.1:8765/api/status" -TimeoutSec 2
+                if ($s.ok) { $ready = $true; break }
+              } catch {}
+            }
+            if (!$ready) { throw "Packaged local server did not become ready." }
+            $page = Invoke-WebRequest "http://127.0.0.1:8765/" -TimeoutSec 5
+            if ($page.StatusCode -ne 200) { throw "HTML interface did not load." }
+            if (!$s.engines.paragraph_onnx_runtime) { throw "Arabic ONNX runtime/model did not load." }
+            Write-Host "Packaged HTML and Arabic ONNX CPU runtime passed."
+          } finally {
+            if ($p -and !$p.HasExited) { Stop-Process -Id $p.Id -Force }
+          }
+      - name: Prepare portable package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Copy-Item "dist/WordAIWeb" "package/WordAIWeb" -Recurse
+          Copy-Item "start_word_ai_portable.bat" "package/start_word_ai_portable.bat"
+          @"
+          Word AI - Offline HTML Formatter
+          =================================
+          1. Extract this ZIP completely to a writable folder.
+          2. Double-click start_word_ai_portable.bat.
+          3. Keep the black server window open while using the app.
+          4. The browser opens at http://127.0.0.1:8765.
+          This package includes the compact Arabic ONNX model and CPU runtime.
+          No Python installation or internet connection is needed to run it.
+          The package is x64 Windows 10/11. Keep the WordAIWeb folder intact.
+          "@ | Set-Content "package/اقرأني.txt" -Encoding UTF8
+          Compress-Archive -Path "package/*" -DestinationPath "WordAI-HTML-Windows-x64.zip" -Force
+      - name: Upload portable Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: WordAI-HTML-Windows-x64
+          path: WordAI-HTML-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
