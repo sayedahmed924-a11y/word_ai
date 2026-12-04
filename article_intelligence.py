@@ -155,7 +155,10 @@ def analyze_article_paragraphs(paragraphs: Iterable[str]) -> dict:
         "paragraph_count":len(texts),
         "nonempty_count":len(nonempty_positions),
         "role_counts":dict(counts),
-        "paragraphs":results,\n        "context_analysis":context_analysis,\n        "word_sense_analysis":word_sense_analysis,
+        "paragraphs":results,
+        "context_analysis":context_analysis,
+        "word_sense_analysis":word_sense_analysis,
+        "reference_analysis":reference_analysis,
         "quality": {
             "structure_score":score,
             "low_confidence_indices":low_confidence,
