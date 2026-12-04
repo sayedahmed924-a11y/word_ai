@@ -246,7 +246,7 @@ def classify_paragraphs(paragraphs, feedback_path=None, use_onnx=True, onnx_mode
     while i < len(results):
         def is_fragment(k):
             words = _norm(texts[k]).split()
-            return (results[k]["role"] in ("paragraph", "heading_candidate")
+            return (results[k]["role"] in ("paragraph", "heading_candidate", "title_candidate")
                     and 2 <= len(words) <= 14
                     and not SENTENCE_END.search(texts[k].strip())
                     and not LABEL_VALUE.match(texts[k].strip()))
