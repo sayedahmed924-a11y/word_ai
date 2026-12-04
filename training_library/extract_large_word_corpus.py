@@ -21,15 +21,11 @@ def main():
     if not files: raise SystemExit("لم يتم العثور على ملفات DOCX")
     rng=random.Random(a.seed)
     reservoirs={r:[] for r in ROLES}
-    seen={r:set() for r in ROLES}
-    counts=Counter()
+        counts=Counter()
     for i,path in enumerate(files,1):
         for item in extract(path):
             role=item["role"]
             if role not in reservoirs: continue
-            sig=(tuple(item["features"]),tuple(item["previous_features"]),tuple(item["following_features"]))
-            if sig in seen[role]: continue
-            seen[role].add(sig)
             counts[role]+=1
             bucket=reservoirs[role]
             if len(bucket)<a.max_per_role: bucket.append(item)
