@@ -28,6 +28,20 @@ class SmartEngineTests(unittest.TestCase):
             self.assertEqual(result.tables[0].cell(1, 0).text, "أحمد")
             self.assertEqual(stats["document_type"], "مستند شؤون طلاب")
 
+    def test_student_affairs_uses_ready_builtin_profile_without_training_library(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "student.docx"
+            output = Path(tmp) / "student_formatted.docx"
+            doc = Document()
+            doc.add_paragraph("بيانات الطلاب")
+            doc.add_paragraph("اسم الطالب: أحمد محمد")
+            doc.add_paragraph("الرقم الجامعي: 20270001")
+            doc.save(source)
+            stats = format_smart_document(source, output)
+            self.assertEqual(stats["document_type"], "مستند شؤون طلاب")
+            self.assertIn("شؤون الطلاب", stats["style_profile"])
+            self.assertTrue(stats["content_verified"])
+
     def test_refuses_overwriting_source(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "input.docx"
