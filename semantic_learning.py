@@ -25,13 +25,13 @@ KEYWORDS = {
 def normalize_arabic(text):
     """Normalize Arabic spelling for analysis only; never modify the source document."""
     value = str(text or "").casefold()
-    value = re.sub(r"[\\u064b-\\u065f\\u0670\\u0640]", "", value)
+    value = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", value)
     value = value.translate(str.maketrans({
         "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا",
         "ى": "ي", "ؤ": "و", "ئ": "ي",
     }))
-    value = re.sub(r"[^\\w\\u0600-\\u06ff]+", " ", value, flags=re.UNICODE)
-    return re.sub(r"\\s+", " ", value).strip()
+    value = re.sub(r"[^\w\u0600-\u06ff]+", " ", value, flags=re.UNICODE)
+    return re.sub(r"\s+", " ", value).strip()
 
 
 def _keyword_scores(text, filename=""):
