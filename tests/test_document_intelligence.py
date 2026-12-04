@@ -43,6 +43,15 @@ class DocumentIntelligenceTests(unittest.TestCase):
         self.assertGreaterEqual(roles.count("implicit_list_item"), 2)
         self.assertTrue(result["structure"]["list_groups"])
 
+    def test_student_affairs_profile_recognizes_plural_student_data_heading(self):
+        doc = Document()
+        doc.add_paragraph("بيانات الطلاب")
+        doc.add_paragraph("اسم الطالب: أحمد")
+        doc.add_paragraph("الرقم الجامعي: 12345")
+        result = analyze_document(doc)
+        self.assertEqual(result["document_type"], "مستند شؤون طلاب")
+        self.assertFalse(result["needs_review"])
+
     def test_ambiguous_document_uses_safe_generic_template(self):
         doc = Document()
         doc.add_paragraph("ملاحظات متنوعة")
