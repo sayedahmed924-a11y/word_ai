@@ -8,9 +8,9 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-_DIACRITICS = re.compile(r"[\\u064b-\\u065f\\u0670\\u0640]")
-_TOKEN = re.compile(r"[\\u0600-\\u06ff]+")
-_SENTENCE = re.compile(r"(?<=[.!؟؛])\\s+|\\n+")
+_DIACRITICS = re.compile(r"[\u064b-\u065f\u0670\u0640]")
+_TOKEN = re.compile(r"[\u0600-\u06ff]+")
+_SENTENCE = re.compile(r"(?<=[.!؟؛])\s+|\n+")
 _PRONOUNS = {
     "هو": ("masculine", "singular"), "هي": ("feminine", "singular"),
     "هما": ("any", "dual"), "هم": ("masculine", "plural"),
