@@ -29,6 +29,7 @@ def engine_status() -> dict[str, Any]:
         "style_recommender": False,
         "quality_assessment": False,
         "automatic_format_repair": False,
+        "arabic_article_intelligence": False,
         "optional_llm": False,
     }
     try:
@@ -76,6 +77,11 @@ def engine_status() -> dict[str, Any]:
             status[key] = True
         except Exception:
             pass
+    try:
+        import article_intelligence  # noqa: F401
+        status["arabic_article_intelligence"] = True
+    except Exception:
+        pass
     try:
         import llama_cpp  # noqa: F401
         status["optional_llm"] = True
@@ -160,11 +166,12 @@ def format_document(
     if not isinstance(report, dict):
         raise RuntimeError("لم يُرجع محرك التنسيق تقريرًا صالحًا.")
     report["hybrid_engine"] = {
-        "version": 2,
-        "specialization": "Word document formatting only",
+        "version": 3,
+        "specialization": "Arabic article understanding and Word formatting",
         "style_profile_requested": style_profile,
         "offline": True,
         "content_preservation_required": bool(require_content_preservation),
+        "article_intelligence": report.get("article_intelligence", {}),
     }
     if require_content_preservation and report.get("content_verified") is not True:
         report.setdefault("warnings", []).append(
