@@ -49,6 +49,8 @@ class ArabicArticleIntelligenceTests(unittest.TestCase):
         ])
         self.assertIn("context_analysis", result)
         self.assertIn("word_sense_analysis", result)
+        self.assertIn("reference_analysis", result)
+        self.assertEqual(result["reference_analysis"]["analyzer"], "arabic_reference_resolution_v1")
         bank = next(x for x in result["word_sense_analysis"]["results"] if x["normalized_word"] == "بنك")
         self.assertEqual(bank["selected_sense"]["id"], "financial_bank")
         self.assertEqual(result["integrity"], {"source_text_modified":False, "text_rewritten":False})
