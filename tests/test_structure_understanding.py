@@ -42,14 +42,21 @@ class ParagraphRoleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "roles.json"
             private_text = "صياغة خاصة لا يجب حفظها كنص"
-            saved = record_role_correction(private_text, "heading", path)
+            previous = "نص الجوار السابق"
+            following = "نص الجوار اللاحق"
+            saved = record_role_correction(
+                private_text, "heading", path,
+                previous=previous, following=following,
+            )
             self.assertEqual(saved["examples"], 1)
             stored = path.read_text(encoding="utf-8")
             self.assertNotIn(private_text, stored)
-            self.assertNotIn("نص الجوار السابق", stored)
-            self.assertNotIn("نص الجوار اللاحق", stored)
-            result = classify_paragraphs([private_text], feedback_path=path)
-            self.assertEqual(result["paragraphs"][0]["role"], "heading")
+            self.assertNotIn(previous, stored)
+            self.assertNotIn(following, stored)
+            result = classify_paragraphs(
+                [previous, private_text, following], feedback_path=path
+            )
+            self.assertEqual(result["paragraphs"][1]["role"], "heading")
             self.assertEqual(result["learned_corrections_applied"], 1)
 
     def test_correction_learns_from_neighbouring_paragraph_context(self):
