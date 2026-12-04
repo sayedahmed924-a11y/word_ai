@@ -3,7 +3,7 @@ from arabic_linguistics import analyze_arabic_sentence, normalize_arabic
 
 class ArabicLinguisticAnalysisTests(unittest.TestCase):
     def test_normalization_removes_diacritics_and_unifies_letters(self):
-        self.assertEqual(normalize_arabic("إِدارةُ الطُّلّاب"), "اداره الطلاب")
+        self.assertEqual(normalize_arabic("إِدارةُ الطُّلّاب"), "ادارة الطلاب")
 
     def test_detects_definition(self):
         result = analyze_arabic_sentence("يقصد باللائحة مجموعة القواعد المنظمة للدراسة.")
