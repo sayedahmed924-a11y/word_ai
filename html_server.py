@@ -38,6 +38,39 @@ def save_upload(file, allowed):
     file.save(name)
     return Path(name)
 
+@app.post("/api/structure/preview")
+def structure_preview_api():
+    """Analyze paragraph roles in a DOCX locally for user review."""
+    try:
+        source = save_upload(request.files.get("document"), {".docx"})
+        from docx import Document
+        from structure_understanding import classify_paragraphs
+        doc = Document(str(source))
+        report = classify_paragraphs(doc.paragraphs)
+        rows = []
+        for index, paragraph in enumerate(doc.paragraphs):
+            if not paragraph.text.strip():
+                continue
+            info = report["paragraphs"][index]
+            rows.append({"index": index, "text": paragraph.text,
+                         "role": info["role"], "confidence": info["confidence"],
+                         "reason": info["reason"]})
+        return jsonify({"ok": True, "paragraphs": rows,
+                        "learned_corrections_applied": report.get("learned_corrections_applied", 0)})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+@app.post("/api/structure/feedback")
+def structure_feedback_api():
+    """Save one user-confirmed paragraph role correction locally."""
+    try:
+        payload = request.get_json(silent=True) or {}
+        from structure_understanding import record_role_correction
+        result = record_role_correction(payload.get("text", ""), payload.get("role", ""))
+        return jsonify({"ok": True, "result": result})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
 @app.post("/api/format")
 def format_api():
     try:
