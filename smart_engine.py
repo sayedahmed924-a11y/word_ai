@@ -777,7 +777,10 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         profile = STYLE_PROFILES[style_profile]
     from feedback_learning import apply_learned_style_preferences, build_style_snapshot
     profile, preference_report = apply_learned_style_preferences(profile)
+    from document_intelligence import analyze_document
+    document_intelligence_report = analyze_document(doc, filename=source.name)
     stats = {
+        "document_intelligence": document_intelligence_report,
         "paragraphs": len(doc.paragraphs),
         "headings": 0,
         "tables": len(doc.tables),
