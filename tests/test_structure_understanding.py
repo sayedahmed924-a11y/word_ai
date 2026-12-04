@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from structure_understanding import classify_paragraphs
 
 class ParagraphRoleTests(unittest.TestCase):
@@ -87,6 +88,26 @@ class ParagraphRoleTests(unittest.TestCase):
         source = ["  الطالب: أحمد  ", "هذه جملة طويلة تشرح سبب الطلب وتفاصيله."]
         classify_paragraphs(source)
         self.assertEqual(source, ["  الطالب: أحمد  ", "هذه جملة طويلة تشرح سبب الطلب وتفاصيله."])
+
+    def test_onnx_specialist_resolves_only_ambiguous_paragraphs(self):
+        with patch("structure_understanding._predict_onnx_role",
+                   return_value={"role": "heading", "confidence": 0.96, "source": "onnx_int8"}) as model:
+            rows = classify_paragraphs([
+                "هذه فقرة طويلة يمكن أن تكون عنوانًا أو نصًا عاديًا.",
+                "• عنصر قائمة واضح",
+            ])["paragraphs"]
+        self.assertEqual(rows[0]["role"], "heading")
+        self.assertEqual(rows[0]["source"], "onnx_int8")
+        self.assertEqual(rows[1]["role"], "bullet_item")
+        self.assertEqual(model.call_count, 1)
+
+    def test_onnx_low_confidence_keeps_safe_rule_fallback(self):
+        with patch("structure_understanding._predict_onnx_role",
+                   return_value={"role": "heading", "confidence": 0.51}):
+            rows = classify_paragraphs([
+                "هذه فقرة طويلة تشرح تفاصيل الموضوع وتعرض معلومات متعددة."
+            ])["paragraphs"]
+        self.assertEqual(rows[0]["role"], "paragraph")
 
 if __name__ == "__main__":
     unittest.main()
