@@ -53,7 +53,8 @@ jobs:
       - name: Save corpus and training summary
         run: |
           python -c "import json,pathlib; d=json.loads(pathlib.Path('build/paragraph_role_feedback.json').read_text(encoding='utf-8')); pathlib.Path('build/training_summary.json').write_text(json.dumps({k:v for k,v in d.items() if k!='examples'},ensure_ascii=False,indent=2),encoding='utf-8')"
-          cd training_library/generated && zip -qr ../../../build/arabic_word_100k_corpus.zip word_100k
+          cd training_library/generated && zip -qr ../../build/arabic_word_100k_corpus.zip word_100k
+          cd "$GITHUB_WORKSPACE"
           ls -lh build/arabic_word_100k_corpus.zip models/model_quantized.onnx
       - name: Upload model, 100k DOCX corpus, and training summary
         uses: actions/upload-artifact@v4
