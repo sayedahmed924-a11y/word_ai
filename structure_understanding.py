@@ -106,6 +106,33 @@ def classify_paragraphs(paragraphs):
         if results[i]["role"] == "heading_candidate" and results[i+1]["role"] == "paragraph":
             results[i] = {"role":"heading", "confidence":0.84,
                           "reason":"عنوان قصير يتبعه نص شارح"}
+    # Repeated short, sentence-like fragments often form an unmarked list.
+    i = 0
+    while i < len(results):
+        def is_fragment(k):
+            words = _norm(texts[k]).split()
+            return (results[k]["role"] in ("paragraph", "heading_candidate")
+                    and 2 <= len(words) <= 14
+                    and not SENTENCE_END.search(texts[k].strip())
+                    and not LABEL_VALUE.match(texts[k].strip()))
+        if not is_fragment(i):
+            i += 1
+            continue
+        j = i
+        while j < len(results) and is_fragment(j):
+            j += 1
+        if j - i >= 3:
+            for k in range(i, j):
+                results[k] = {"role":"implicit_list_item", "confidence":0.73,
+                              "reason":"ثلاث عبارات قصيرة متتابعة بصياغة متشابهة"}
+        i = max(j, i + 1)
+    # Captions and quotations are distinct from body paragraphs.
+    for i, value in enumerate(texts):
+        s = _norm(value)
+        if re.match(r"^(?:شكل|جدول|صورة|رسم)\\s*(?:رقم)?\\s*[٠-٩0-9]+", s):
+            results[i] = {"role":"caption", "confidence":0.91, "reason":"تسمية شكل أو جدول"}
+        elif value.strip().startswith(("«", "“", '"')) and value.strip().endswith(("»", "”", '"')):
+            results[i] = {"role":"quote", "confidence":0.88, "reason":"نص محاط بعلامات اقتباس"}
     counts = Counter(item["role"] for item in results)
     return {"paragraphs":results, "counts":dict(counts),
             "table_groups":sum(1 for item in results if item["role"]=="table_row_candidate")//3}
