@@ -1,0 +1,3 @@
+# Optional contextual model runtime (install only when using the local ONNX model)
+onnxruntime>=1.18,<2
+tokenizers>=0.20,<1
