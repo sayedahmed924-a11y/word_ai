@@ -48,7 +48,7 @@ footer{text-align:center;padding:10px;color:var(--muted);font-size:12px}
 <input id="doc" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
 <div class="grid">
 <div><label for="profile">أسلوب التنسيق</label><select id="profile">
-<option value="auto">ذكي — اختيار تلقائي</option><option value="official">مستند رسمي</option><option value="report">تقرير إداري</option><option value="minutes">محضر اجتماع</option><option value="data">كشف بيانات</option>
+<option value="auto">ذكي — اختيار تلقائي</option><option value="official">مستند رسمي</option><option value="report">تقرير إداري</option><option value="minutes">محضر اجتماع</option><option value="data">كشف بيانات</option><option value="student">شؤون الطلاب</option><option value="letter">خطاب رسمي</option><option value="general">مستند عام</option>
 </select></div>
 <div><label for="tables">الجداول الموجودة</label><select id="tables"><option value="true">تنسيق الجداول</option><option value="false">الحفاظ على تنسيقها الحالي</option></select></div>
 </div>
@@ -84,7 +84,7 @@ footer{text-align:center;padding:10px;color:var(--muted);font-size:12px}
 <script>
 "use strict";
 const roleNames={title:"عنوان رئيسي",heading:"عنوان فرعي",paragraph:"فقرة",bullet_item:"قائمة منقطة",numbered_item:"قائمة مرقمة",list_item:"عنصر قائمة",implicit_list_item:"عنصر قائمة مستنتج",table_candidate:"حقل مرشح لجدول",table_row_candidate:"صف مرشح لجدول",caption:"تسمية شكل أو جدول",quote:"اقتباس"};
-const engineNames={offline:"وضع التشغيل المحلي",rule_formatter:"محرك التنسيق الأساسي",html_docx_style_learning:"التعلم من Word وHTML",neural_style_learning:"التعلم العصبي للتنسيق",semantic_classifier:"مصنف الأنواع الدلالية",feedback_memory:"ذاكرة التصحيحات",paragraph_onnx_model_file:"ملف نموذج ONNX للفقرات",paragraph_onnx_runtime:"تشغيل نموذج ONNX العربي فعليًا",style_recommender:"اقتراح الأنماط",quality_assessment:"تقييم الجودة",automatic_format_repair:"إصلاح التنسيق",optional_llm:"نموذج لغوي اختياري"};
+const engineNames={ready_without_user_training:"جاهز دون تدريب منك",pretrained_arabic_profiles:"القوالب العربية المسبقة",offline:"وضع التشغيل المحلي",rule_formatter:"محرك التنسيق الأساسي",html_docx_style_learning:"التعلم من Word وHTML",neural_style_learning:"التعلم العصبي للتنسيق",semantic_classifier:"مصنف الأنواع الدلالية",feedback_memory:"ذاكرة التصحيحات",paragraph_onnx_model_file:"ملف نموذج ONNX للفقرات",paragraph_onnx_runtime:"تشغيل نموذج ONNX العربي فعليًا",style_recommender:"اقتراح الأنماط",quality_assessment:"تقييم الجودة",automatic_format_repair:"إصلاح التنسيق",optional_llm:"نموذج لغوي اختياري"};
 const $=id=>document.getElementById(id);
 function showMessage(target,message,kind){target.replaceChildren();const box=document.createElement("div");box.className="status"+(kind?" "+kind:"");box.textContent=message;target.appendChild(box)}
 async function apiJson(url,options){const response=await fetch(url,options);let data;try{data=await response.json()}catch(_){throw Error("استجابة غير مفهومة من الخادم المحلي.")}if(!response.ok||!data.ok)throw Error(data.error||("تعذر تنفيذ الطلب ("+response.status+")"));return data}
