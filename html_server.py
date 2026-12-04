@@ -1,6 +1,7 @@
 """Local-only HTTP bridge for the HTML interface (no cloud/network dependency)."""
 from __future__ import annotations
 import os
+import re
 import tempfile
 from pathlib import Path
 from flask import Flask, jsonify, request, send_file, send_from_directory
@@ -81,7 +82,8 @@ def train_api():
         if result.get("semantic_training", {}).get("available") and result.get("semantic_model"):
             try:
                 from semantic_onnx_export import export_semantic_onnx
-                semantic_file = MODELS / (Path(profile_name).stem + "_arabic_semantic_int8.onnx")
+                safe_semantic_name = re.sub(r"[^A-Za-z0-9_-]+", "_", str(profile_name)).strip("_")[:64] or "word_ai_style"
+                semantic_file = MODELS / (safe_semantic_name + "_arabic_semantic_int8.onnx")
                 semantic_info = export_semantic_onnx({
                     "available": True,
                     "labels": result["semantic_training"]["labels"],
