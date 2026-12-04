@@ -140,7 +140,13 @@ def set_cell_shading(cell, fill):
 
 def set_run(run, size=11, bold=False, color="263238"):
     run.font.name = "Arial"
-    run._element.get_or_add_rPr().rFonts.set(qn("w:cs"), "Arial")
+    rpr = run._element.get_or_add_rPr()
+    rfonts = rpr.rFonts
+    if rfonts is None:
+        rfonts = OxmlElement("w:rFonts")
+        rpr.insert(0, rfonts)
+    for key in ("ascii", "hAnsi", "cs", "eastAsia"):
+        rfonts.set(qn("w:" + key), "Arial")
     run.font.size = Pt(size)
     run.bold = bold
     run.font.color.rgb = RGBColor.from_string(color)
