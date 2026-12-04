@@ -9,7 +9,9 @@ on:
       - "smart_engine.py"
       - "document_intelligence.py"
       - "structure_understanding.py"
-      - "article_intelligence.py"\n      - "article_semantics.py"\n      - "arabic_word_sense.py"
+      - "article_intelligence.py"
+      - "article_semantics.py"
+      - "arabic_word_sense.py"
       - "web/**"
       - "requirements-html.txt"
       - "tests/**"
@@ -33,7 +35,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-html.txt
       - name: Compile Python sources
-        run: python -m compileall -q html_server.py hybrid_engine.py smart_engine.py document_intelligence.py structure_understanding.py article_intelligence.py
+        run: python -m compileall -q html_server.py hybrid_engine.py smart_engine.py document_intelligence.py structure_understanding.py article_intelligence.py article_semantics.py arabic_word_sense.py
       - name: Run unit tests
         run: python -m unittest discover -s tests -p "test_*.py" -v
       - name: Verify HTML interface and local API routes
