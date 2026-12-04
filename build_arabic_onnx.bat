@@ -15,11 +15,11 @@ if errorlevel 1 goto :error
 
 echo [3/5] Extracting balanced training examples from the 100,000 DOCX files...
 if not exist build mkdir build
-py training_library\extract_large_word_corpus.py --input-dir training_library\generated\word_100k --output build\paragraph_role_feedback_100k.json --max-per-role 2000
+py training_library\extract_large_word_corpus.py --input-dir training_library\generated\word_100k --output build\paragraph_role_feedback_100k.json --max-per-role 100
 if errorlevel 1 goto :error
 
 echo [4/5] Training and quantizing the compact contextual model...
-py train_paragraph_onnx.py --feedback build\paragraph_role_feedback_100k.json --output models\model_quantized.onnx --epochs 25
+py train_paragraph_onnx.py --feedback build\paragraph_role_feedback_100k.json --output models\model_quantized.onnx --epochs 10
 if errorlevel 1 goto :error
 
 echo [5/5] Complete.
