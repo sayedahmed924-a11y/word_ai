@@ -11,6 +11,7 @@ import os
 import tempfile
 from pathlib import Path
 from collections import Counter
+from arabic_linguistics import analyze_arabic_sentence
 
 ARABIC_ORDINALS = (
     "اولا", "ثانيا", "ثالثا", "رابعا", "خامسا", "سادسا",
@@ -224,7 +225,18 @@ def classify_paragraphs(paragraphs, feedback_path=None):
             if learned:
                 results[i] = learned
                 learned_count += 1
+    # Add transparent linguistic cues so the UI can explain why a sentence
+    # reads as a definition, instruction, cause, result, contrast, etc.
+    for i, value in enumerate(texts):
+        if value.strip():
+            results[i]["linguistic_analysis"] = analyze_arabic_sentence(value)
     counts = Counter(item["role"] for item in results)
+    linguistic_counts = Counter(
+        cue["function"]
+        for item in results
+        for cue in item.get("linguistic_analysis", {}).get("discourse_functions", [])
+    )
     return {"paragraphs":results, "counts":dict(counts),
+            "linguistic_function_counts":dict(linguistic_counts),
             "table_groups":sum(1 for item in results if item["role"]=="table_row_candidate")//3,
             "learned_corrections_applied":learned_count}
