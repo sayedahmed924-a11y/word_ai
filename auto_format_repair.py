@@ -57,7 +57,8 @@ def repair_formatting_safely(document, profile, rtl=True):
         # Match the formatter's established convention: first short paragraph is
         # treated as the title. Do not create or replace a title.
         title = nonempty[0]
-        if len(title.text.strip()) <= 100:
+        if (len(title.text.strip()) <= 60 and len(title.text.strip().split()) <= 8
+                and not title.text.strip().endswith((".", "؟", "!", "؛", "،"))):
             title_runs = [r for r in title.runs if r.text.strip()]
             measurable = [r.font.size.pt for r in title_runs if r.font.size is not None]
             if title_runs and (not measurable or max(measurable) < title_size * 0.85):
