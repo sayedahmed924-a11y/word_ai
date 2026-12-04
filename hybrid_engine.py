@@ -30,6 +30,8 @@ def engine_status() -> dict[str, Any]:
         "quality_assessment": False,
         "automatic_format_repair": False,
         "arabic_article_intelligence": False,
+        "contextual_arabic_model_files": False,
+        "contextual_arabic_model_runtime": False,
         "optional_llm": False,
     }
     try:
@@ -77,6 +79,16 @@ def engine_status() -> dict[str, Any]:
             status[key] = True
         except Exception:
             pass
+    try:
+        from contextual_semantics import model_status
+        contextual_status = model_status()
+        status["contextual_arabic_model_files"] = contextual_status["available"]
+        if contextual_status["available"]:
+            from contextual_semantics import ContextualArabicEncoder
+            ContextualArabicEncoder()
+            status["contextual_arabic_model_runtime"] = True
+    except Exception:
+        pass
     try:
         import article_intelligence  # noqa: F401
         status["arabic_article_intelligence"] = True
