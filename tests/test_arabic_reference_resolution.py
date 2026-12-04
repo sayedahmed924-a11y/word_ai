@@ -12,6 +12,11 @@ class ArabicReferenceResolutionTests(unittest.TestCase):
         self.assertEqual(item["status"], "resolved")
         self.assertEqual(item["selected_antecedent"], "المدرسة")
 
+    def test_detects_pronoun_with_attached_conjunction(self):
+        result = analyze_arabic_references("الجامعة مؤسسة كبيرة. وهي تقدم خدمات.")
+        item = next(x for x in result["references"] if x["pronoun"] == "هي")
+        self.assertEqual(item["surface_form"], "وهي")
+
     def test_does_not_invent_antecedent_at_document_start(self):
         result = analyze_arabic_references("هو عنصر مهم في هذه العملية.")
         item = result["references"][0]
