@@ -103,7 +103,8 @@ def _table_info(table, index):
     width = max((len(row) for row in rows), default=0)
     column_profiles = []
     for col_index in range(width):
-        values = [row[col_index] if col_index < len(row) else "" for row in rows]
+        values = [row[col_index] if col_index < len(row) else ""
+                  for row_index, row in enumerate(rows) if row_index != header_row]
         nonempty = [value for value in values if value.strip()]
         kinds = Counter(_cell_kind(value) for value in nonempty)
         dominant = kinds.most_common(1)[0][0] if kinds else "empty"
