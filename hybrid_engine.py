@@ -31,7 +31,7 @@ def engine_status() -> dict[str, Any]:
         "automatic_format_repair": False,
         "arabic_article_intelligence": False,
         "contextual_arabic_model_files": False,
-        "contextual_arabic_model_runtime": False,
+        "contextual_arabic_dependencies": False,
         "optional_llm": False,
     }
     try:
@@ -84,9 +84,9 @@ def engine_status() -> dict[str, Any]:
         contextual_status = model_status()
         status["contextual_arabic_model_files"] = contextual_status["available"]
         if contextual_status["available"]:
-            from contextual_semantics import ContextualArabicEncoder
-            ContextualArabicEncoder()
-            status["contextual_arabic_model_runtime"] = True
+            import onnxruntime  # noqa: F401
+            from tokenizers import Tokenizer  # noqa: F401
+            status["contextual_arabic_dependencies"] = True
     except Exception:
         pass
     try:
