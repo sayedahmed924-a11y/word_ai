@@ -40,10 +40,14 @@ jobs:
       - name: Generate 100,000 professionally formatted Arabic Word files
         run: |
           python training_library/build_100k_word_corpus.py --count "${{ inputs.document_count || '100000' }}"
-      - name: Extract balanced paragraph-role training set from every DOCX
+      - name: Seed Arabic list and implicit-list role examples
         run: |
           mkdir -p build models
-          python training_library/extract_large_word_corpus.py --input-dir training_library/generated/word_100k --output build/paragraph_role_feedback.json --max-per-role 2000
+          python seed_arabic_feedback.py --output build/seed_feedback.json
+      - name: Extract balanced paragraph-role training set from every DOCX
+        run: |
+          python training_library/extract_large_word_corpus.py --input-dir training_library/generated/word_100k --output build/docx_feedback.json --max-per-role 2000
+          python -c "import json,pathlib; a=json.loads(pathlib.Path('build/seed_feedback.json').read_text(encoding='utf-8')); b=json.loads(pathlib.Path('build/docx_feedback.json').read_text(encoding='utf-8')); a['examples'].extend(b['examples']); a['source_documents']=b['source_documents']; a['examples'].sort(key=lambda x: (x.get('role',''), x.get('source',''))); pathlib.Path('build/paragraph_role_feedback.json').write_text(json.dumps(a,ensure_ascii=False),encoding='utf-8')"
       - name: Train and quantize compact model
         run: |
           python train_paragraph_onnx.py --feedback build/paragraph_role_feedback.json --output models/model_quantized.onnx --epochs 25
