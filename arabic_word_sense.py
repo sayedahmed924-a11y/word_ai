@@ -61,7 +61,10 @@ SENSES = {
 }
 
 def _canonical_word(word: str) -> str:
-    return normalize_arabic(word).strip(" \t\n.,،؛:!?؟()[]{}«»\"'")
+    value = normalize_arabic(word).strip(" \t\n.,،؛:!?؟()[]{}«»\"'")
+    if value.startswith("ال") and value[2:] in SENSES:
+        return value[2:]
+    return value
 
 def disambiguate_word(word: str, context: str, min_score: float = 0.18, min_margin: float = 0.10) -> dict:
     target = _canonical_word(word)
