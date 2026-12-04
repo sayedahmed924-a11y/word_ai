@@ -2,13 +2,14 @@ name: Test Offline HTML Word AI
 
 on:
   push:
-    branches: [feature/hybrid-engine-integration]
+    branches: [feature/hybrid-engine-integration, feature/arabic-article-intelligence-v1]
     paths:
       - "html_server.py"
       - "hybrid_engine.py"
       - "smart_engine.py"
       - "document_intelligence.py"
       - "structure_understanding.py"
+      - "article_intelligence.py"
       - "web/**"
       - "requirements-html.txt"
       - "tests/**"
@@ -32,7 +33,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-html.txt
       - name: Compile Python sources
-        run: python -m compileall -q html_server.py hybrid_engine.py smart_engine.py document_intelligence.py structure_understanding.py
+        run: python -m compileall -q html_server.py hybrid_engine.py smart_engine.py document_intelligence.py structure_understanding.py article_intelligence.py
       - name: Run unit tests
         run: python -m unittest discover -s tests -p "test_*.py" -v
       - name: Verify HTML interface and local API routes
