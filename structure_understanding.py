@@ -98,8 +98,8 @@ def _hashed_features(text):
             features.add(hashlib.sha256(("c:" + compact[i:i+n]).encode("utf-8")).hexdigest()[:20])
     return sorted(features)[:160]
 
-def record_role_correction(text, role, feedback_path=None):
-    """Store a corrected role with hashed features only."""
+def record_role_correction(text, role, feedback_path=None, previous="", following=""):
+    """Store a corrected role and neighbouring context as hashes only."""
     if role not in ROLE_LABELS or role == "blank":
         raise ValueError("نوع الفقرة غير مدعوم.")
     features = _hashed_features(text)
@@ -112,7 +112,12 @@ def record_role_correction(text, role, feedback_path=None):
     except (OSError, ValueError, TypeError):
         data = {"version":1,"examples":[]}
     examples = data.get("examples", [])
-    examples.append({"features":features, "role":role})
+    examples.append({
+        "features": features,
+        "previous_features": _hashed_features(previous),
+        "following_features": _hashed_features(following),
+        "role": role,
+    })
     data = {"version":1, "examples":examples[-500:]}
     fd, temporary = tempfile.mkstemp(prefix=target.name+".", suffix=".tmp", dir=str(target.parent))
     try:
@@ -130,21 +135,47 @@ def record_role_correction(text, role, feedback_path=None):
     return {"saved":True, "examples":len(data["examples"]),
             "privacy":"يُحفظ تمثيل رقمي للكلمات دون النص الأصلي"}
 
-def _learned_role(text, examples):
-    features = set(_hashed_features(text))
+def _jaccard(left, right):
+    left, right = set(left or []), set(right or [])
+    if not left and not right:
+        return 1.0
+    if not left or not right:
+        return 0.0
+    return len(left & right) / max(1, len(left | right))
+
+
+def _learned_role(text, examples, previous="", following=""):
+    features = _hashed_features(text)
+    previous_features = _hashed_features(previous)
+    following_features = _hashed_features(following)
     best = None
     for example in examples[-500:]:
         if not isinstance(example, dict) or example.get("role") not in ROLE_LABELS:
             continue
-        known = set(example.get("features", []))
+        known = example.get("features", [])
         if not known:
             continue
-        score = len(features & known) / max(1, len(features | known))
-        if best is None or score > best[0]:
-            best = (score, example["role"])
-    if best and best[0] >= 0.24:
-        return {"role":best[1], "confidence":round(min(0.96, 0.68 + best[0]*0.28), 2),
-                "reason":"تصحيح سابق مشابه تعلمه النظام محليًا"}
+        target_score = _jaccard(features, known)
+        has_context = "previous_features" in example or "following_features" in example
+        if has_context:
+            previous_score = _jaccard(previous_features, example.get("previous_features", []))
+            following_score = _jaccard(following_features, example.get("following_features", []))
+            context_score = (previous_score + following_score) / 2
+            score = 0.58 * target_score + 0.42 * context_score
+            # Context-aware examples require a real match in both the text
+            # and its surrounding passage to avoid unrelated overrides.
+            accepted = target_score >= 0.12 and context_score >= 0.16 and score >= 0.30
+        else:
+            score = target_score
+            accepted = score >= 0.24
+        if accepted and (best is None or score > best[0]):
+            best = (score, example["role"], target_score, has_context)
+    if best:
+        score, role, target_score, has_context = best
+        reason = ("تعلم من تشابه الفقرة وسياقها السابق واللاحق"
+                  if has_context else "تصحيح سابق مشابه تعلمه النظام محليًا")
+        return {"role":role, "confidence":round(min(0.96, 0.66 + score*0.30), 2),
+                "reason":reason}
     return None
 
 def classify_paragraphs(paragraphs, feedback_path=None):
@@ -221,7 +252,11 @@ def classify_paragraphs(paragraphs, feedback_path=None):
     learned_count = 0
     for i, value in enumerate(texts):
         if value.strip():
-            learned = _learned_role(value, examples)
+            learned = _learned_role(
+                value, examples,
+                previous=texts[i-1] if i else "",
+                following=texts[i+1] if i+1 < len(texts) else "",
+            )
             if learned:
                 results[i] = learned
                 learned_count += 1
