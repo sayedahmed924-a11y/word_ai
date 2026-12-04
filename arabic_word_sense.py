@@ -62,6 +62,10 @@ SENSES = {
 
 def _canonical_word(word: str) -> str:
     value = normalize_arabic(word).strip(" \t\n.,،؛:!?؟()[]{}«»\"'")
+    # Strip a single attached conjunction/preposition only when the remainder
+    # is a known inventory entry; this avoids over-normalizing ordinary words.
+    if len(value) > 2 and value[0] in "وفبكل" and value[1:] in SENSES:
+        value = value[1:]
     if value.startswith("ال") and value[2:] in SENSES:
         return value[2:]
     return value
