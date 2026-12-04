@@ -46,6 +46,8 @@ class ParagraphRoleTests(unittest.TestCase):
             self.assertEqual(saved["examples"], 1)
             stored = path.read_text(encoding="utf-8")
             self.assertNotIn(private_text, stored)
+            self.assertNotIn("نص الجوار السابق", stored)
+            self.assertNotIn("نص الجوار اللاحق", stored)
             result = classify_paragraphs([private_text], feedback_path=path)
             self.assertEqual(result["paragraphs"][0]["role"], "heading")
             self.assertEqual(result["learned_corrections_applied"], 1)
