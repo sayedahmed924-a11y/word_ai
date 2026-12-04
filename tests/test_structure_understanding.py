@@ -24,7 +24,7 @@ class ParagraphRoleTests(unittest.TestCase):
             "الرقم الجامعي: 12345",
             "القسم: بترول",
         ])["paragraphs"]
-        self.assertTrue(all(row["role"] == "table_row_candidate" for row in rows))
+        self.assertTrue(all(row["role"] == "table_row_candidate" for row in rows), repr(rows))
 
     def test_implicit_list_and_caption_detection(self):
         rows = classify_paragraphs([
@@ -33,7 +33,7 @@ class ParagraphRoleTests(unittest.TestCase):
             "اعتماد النتيجة",
             "جدول رقم ٢",
         ])["paragraphs"]
-        self.assertTrue(all(rows[i]["role"] == "implicit_list_item" for i in range(3)))
+        self.assertTrue(all(rows[i]["role"] == "implicit_list_item" for i in range(3)), repr(rows))
         self.assertEqual(rows[3]["role"], "caption")
 
     def test_user_correction_is_learned_without_storing_text(self):
