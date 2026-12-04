@@ -121,7 +121,7 @@ def analyze_article_paragraphs(paragraphs: Iterable[str]) -> dict:
             **item,
             "style": _style(item["role"]),
         })
-    counts = Counter(item["role"] for item in results)
+    from article_semantics import analyze_article_context\n    from arabic_word_sense import analyze_word_senses\n    joined_text = "\\n".join(texts)\n    context_analysis = analyze_article_context(texts)\n    word_sense_analysis = analyze_word_senses(joined_text)\n    counts = Counter(item["role"] for item in results)
     meaningful = [item for item in results if item["role"] not in {"blank", "metadata"}]
     low_confidence = [item["index"] for item in meaningful if item["confidence"] < 0.70]
     long_paragraphs = [item["index"] for item in results if item["role"] in {"body","paragraph","intro"} and len(item["text"]) > 900]
@@ -148,7 +148,7 @@ def analyze_article_paragraphs(paragraphs: Iterable[str]) -> dict:
         "paragraph_count":len(texts),
         "nonempty_count":len(nonempty_positions),
         "role_counts":dict(counts),
-        "paragraphs":results,
+        "paragraphs":results,\n        "context_analysis":context_analysis,\n        "word_sense_analysis":word_sense_analysis,
         "quality": {
             "structure_score":score,
             "low_confidence_indices":low_confidence,
