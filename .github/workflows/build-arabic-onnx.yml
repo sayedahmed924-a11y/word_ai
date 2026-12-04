@@ -1,0 +1,48 @@
+name: Build Quantized Arabic Paragraph Model
+
+on:
+  push:
+    branches: [feature/hybrid-engine-integration]
+    paths:
+      - "train_paragraph_onnx.py"
+      - "seed_arabic_feedback.py"
+      - "arabic_paragraph_onnx_runtime.py"
+      - "structure_understanding.py"
+      - "requirements-onnx.txt"
+      - ".github/workflows/build-arabic-onnx.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-model:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install compact ONNX toolchain
+        run: python -m pip install -r requirements-onnx.txt
+      - name: Create synthetic bootstrap dataset
+        run: |
+          mkdir -p build models
+          python seed_arabic_feedback.py --output build/paragraph_role_feedback.json
+      - name: Train and quantize
+        run: |
+          python train_paragraph_onnx.py --feedback build/paragraph_role_feedback.json --output models/model_quantized.onnx
+      - name: Validate ONNX model on CPU
+        run: |
+          python -c "from arabic_paragraph_onnx_runtime import ArabicParagraphONNX; m=ArabicParagraphONNX('models/model_quantized.onnx'); p=m.predict('عنوان التقرير الرئيسي','مقدمة التقرير','يشرح هذا القسم تفاصيل الموضوع'); assert p['role'] in m.labels; assert 0.0 <= p['confidence'] <= 1.0; print('ONNX CPU inference passed:', p)"
+      - name: Upload quantized model
+        uses: actions/upload-artifact@v4
+        with:
+          name: arabic-word-paragraph-model
+          path: |
+            models/model_quantized.onnx
+            models/model_quantized.labels.json
+          if-no-files-found: error
+          retention-days: 30
