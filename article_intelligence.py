@@ -72,6 +72,8 @@ def _classify(text: str, index: int, nonempty_index: int, total: int,
         return {"role":"quote", "confidence":0.84, "reason":"صياغة اقتباس ظاهرة"}
     if _SECTION.match(raw):
         return {"role":"section_heading", "confidence":0.98, "reason":"بادئة تقسيم بنيوي"}
+    if (raw.endswith(("؟", "?")) or raw.startswith(("كيف ", "لماذا ", "متى ", "أين ", "اين "))) and count <= 11:
+        return {"role":"subheading", "confidence":0.80, "reason":"سؤال قصير يصلح عنوانًا فرعيًا"}
     if count <= 11 and len(raw) <= 105 and not _SENTENCE_END.search(raw):
         if raw.endswith(("؟", "?")) and count <= 9:
             return {"role":"subheading", "confidence":0.77, "reason":"سؤال قصير يصلح عنوانًا فرعيًا"}
