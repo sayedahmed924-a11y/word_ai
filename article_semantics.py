@@ -49,7 +49,7 @@ def _find_marker(sentence: str) -> tuple[str | None, str | None]:
         m = normalize_arabic(marker)
         if re.search(r"(?<![\u0600-\u06ff])" + re.escape(m) + r"(?![\u0600-\u06ff])", normalized):
             return marker, relation
-        if normalized.startswith(m + " "):
+        if re.match(r"^" + re.escape(m) + r"(?=$|[\\s،؛:,.!?؟])", normalized):
             return marker, relation
     return None, None
 
