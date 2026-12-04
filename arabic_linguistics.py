@@ -30,7 +30,7 @@ _VERB_HINTS = ("يتم", "تم", "يقوم", "تقوم", "يكون", "تكون",
 def normalize_arabic(text):
     value = str(text or "").strip().casefold()
     value = _DIACRITICS.sub("", value)
-    value = value.translate(str.maketrans({"أ":"ا", "إ":"ا", "آ":"ا", "ى":"ي", "ؤ":"و", "ئ":"ي", "ة":"ه"}))
+    value = value.translate(str.maketrans({"أ":"ا", "إ":"ا", "آ":"ا", "ى":"ي", "ؤ":"و", "ئ":"ي"}))
     return re.sub(r"\s+", " ", value)
 
 def _starts(text, phrases):
