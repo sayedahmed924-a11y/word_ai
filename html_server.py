@@ -10,8 +10,9 @@ ROOT = Path(__file__).resolve().parent
 WORK = ROOT / "web_workspace"
 UPLOADS = WORK / "uploads"
 OUTPUTS = WORK / "outputs"
+MODELS = ROOT / "models"
 LIBRARY = WORK / "style_library.json"
-for folder in (UPLOADS, OUTPUTS):
+for folder in (UPLOADS, OUTPUTS, MODELS):
     folder.mkdir(parents=True, exist_ok=True)
 
 app = Flask(__name__)
@@ -59,14 +60,32 @@ def train_api():
         files = request.files.getlist("examples")
         for item in files:
             saved.append(save_upload(item, {".docx", ".html", ".htm"}))
+        profile_name = request.form.get("name", "my_style")
         result = train_from_examples(
-            saved, request.form.get("name", "my_style"),
+            saved, profile_name,
             document_type=request.form.get("type") or None,
             library_path=LIBRARY,
         )
-        return jsonify({"ok": True, "result": result})
+        model_info = None
+        if result.get("neural_training", {}).get("available") and result.get("neural_model"):
+            try:
+                from onnx_style_export import export_quantized_model, safe_model_name
+                model_file = MODELS / (safe_model_name(profile_name) + "_quantized.onnx")
+                model_info = export_quantized_model(result["neural_model"], model_file)
+                model_info["download"] = "/api/model/" + model_file.name
+            except Exception as export_error:
+                model_info = {"available": False, "message": str(export_error)}
+        return jsonify({"ok": True, "result": result, "onnx_model": model_info})
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
+
+@app.get("/api/model/<name>")
+def download_model(name):
+    safe = Path(name).name
+    target = MODELS / safe
+    if not target.is_file() or target.suffix.lower() != ".onnx":
+        return jsonify({"ok": False, "error": "نموذج ONNX غير موجود."}), 404
+    return send_file(target, as_attachment=True, download_name=safe)
 
 @app.get("/api/download/<name>")
 def download(name):
