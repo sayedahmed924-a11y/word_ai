@@ -2,13 +2,13 @@
 import math
 
 
-def predict_arabic_document(text, model_path, labels, filename=""):
+def predict_arabic_document(text, model_path, labels, filename="", feature_version=1):
     try:
         import numpy as np
         import onnxruntime as ort
         from semantic_learning import _keyword_scores, normalize_arabic, text_vector
         session = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
-        values = np.asarray([text_vector(text)], dtype=np.float32)
+        values = np.asarray([text_vector(text, version=feature_version)], dtype=np.float32)
         output = session.run(None, {session.get_inputs()[0].name: values})[0][0]
         model_probs = [float(value) for value in output]
         lexical = _keyword_scores(text, filename)
