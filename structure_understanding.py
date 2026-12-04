@@ -5,6 +5,11 @@ neighbouring paragraphs. Analysis only: never edits source text.
 """
 from __future__ import annotations
 import re
+import hashlib
+import json
+import os
+import tempfile
+from pathlib import Path
 from collections import Counter
 
 ARABIC_ORDINALS = (
@@ -69,7 +74,79 @@ def _role(text, index, nonempty_index, previous="", following="", total=1):
         return {"role":"paragraph", "confidence":0.88, "reason":"علامات اكتمال الجملة"}
     return {"role":"paragraph", "confidence":0.70, "reason":"النمط الافتراضي الآمن"}
 
-def classify_paragraphs(paragraphs):
+ROLE_LABELS = {
+    "title", "heading", "paragraph", "bullet_item", "numbered_item",
+    "list_item", "implicit_list_item", "table_candidate", "table_row_candidate",
+    "caption", "quote",
+}
+
+def default_role_feedback_path():
+    return Path.home() / "Documents" / "WordAIFormatter" / "paragraph_role_feedback.json"
+
+def _hashed_features(text):
+    """Privacy-preserving token/character features; raw text is never persisted."""
+    normalized = _norm(text)
+    words = re.findall(r"[a-z0-9_]+|[\\u0600-\\u06ff]+", normalized)
+    features = set()
+    for word in words:
+        if len(word) >= 2:
+            features.add(hashlib.sha256(("w:" + word).encode("utf-8")).hexdigest()[:20])
+    compact = re.sub(r"\\s+", "", normalized)
+    for n in (3, 4):
+        for i in range(max(0, len(compact) - n + 1)):
+            features.add(hashlib.sha256(("c:" + compact[i:i+n]).encode("utf-8")).hexdigest()[:20])
+    return sorted(features)[:160]
+
+def record_role_correction(text, role, feedback_path=None):
+    """Store a corrected role with hashed features only."""
+    if role not in ROLE_LABELS or role == "blank":
+        raise ValueError("نوع الفقرة غير مدعوم.")
+    features = _hashed_features(text)
+    if not features:
+        raise ValueError("لا يمكن التعلم من فقرة فارغة.")
+    target = Path(feedback_path) if feedback_path else default_role_feedback_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        data = json.loads(target.read_text(encoding="utf-8")) if target.exists() else {"version":1,"examples":[]}
+    except (OSError, ValueError, TypeError):
+        data = {"version":1,"examples":[]}
+    examples = data.get("examples", [])
+    examples.append({"features":features, "role":role})
+    data = {"version":1, "examples":examples[-500:]}
+    fd, temporary = tempfile.mkstemp(prefix=target.name+".", suffix=".tmp", dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(data, stream, ensure_ascii=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+    return {"saved":True, "examples":len(data["examples"]),
+            "privacy":"يُحفظ تمثيل رقمي للكلمات دون النص الأصلي"}
+
+def _learned_role(text, examples):
+    features = set(_hashed_features(text))
+    best = None
+    for example in examples[-500:]:
+        if not isinstance(example, dict) or example.get("role") not in ROLE_LABELS:
+            continue
+        known = set(example.get("features", []))
+        if not known:
+            continue
+        score = len(features & known) / max(1, len(features | known))
+        if best is None or score > best[0]:
+            best = (score, example["role"])
+    if best and best[0] >= 0.24:
+        return {"role":best[1], "confidence":round(min(0.96, 0.68 + best[0]*0.28), 2),
+                "reason":"تصحيح سابق مشابه تعلمه النظام محليًا"}
+    return None
+
+def classify_paragraphs(paragraphs, feedback_path=None):
     """Return one role record per paragraph, using adjacent context conservatively."""
     texts = [str(getattr(p, "text", p) or "") for p in paragraphs]
     nonempty = [i for i, value in enumerate(texts) if value.strip()]
@@ -133,6 +210,21 @@ def classify_paragraphs(paragraphs):
             results[i] = {"role":"caption", "confidence":0.91, "reason":"تسمية شكل أو جدول"}
         elif value.strip().startswith(("«", "“", '"')) and value.strip().endswith(("»", "”", '"')):
             results[i] = {"role":"quote", "confidence":0.88, "reason":"نص محاط بعلامات اقتباس"}
+    # Apply local corrections only when a previous example is sufficiently similar.
+    target = Path(feedback_path) if feedback_path else default_role_feedback_path()
+    try:
+        learned_data = json.loads(target.read_text(encoding="utf-8")) if target.exists() else {}
+        examples = learned_data.get("examples", []) if isinstance(learned_data, dict) else []
+    except (OSError, ValueError, TypeError):
+        examples = []
+    learned_count = 0
+    for i, value in enumerate(texts):
+        if value.strip():
+            learned = _learned_role(value, examples)
+            if learned:
+                results[i] = learned
+                learned_count += 1
     counts = Counter(item["role"] for item in results)
     return {"paragraphs":results, "counts":dict(counts),
-            "table_groups":sum(1 for item in results if item["role"]=="table_row_candidate")//3}
+            "table_groups":sum(1 for item in results if item["role"]=="table_row_candidate")//3,
+            "learned_corrections_applied":learned_count}
