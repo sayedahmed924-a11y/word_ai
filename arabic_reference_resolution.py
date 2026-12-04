@@ -79,7 +79,8 @@ def analyze_arabic_references(text: str) -> dict:
                 distance = sentence_index - item["sentence_index"]
                 recency = max(0.0, 0.30 - 0.055 * max(0, distance - 1))
                 repetition = min(0.12, mention_counts[item["text"]] * 0.025)
-                score = 0.40 + recency + repetition + _compatibility(token, item["text"])
+                subject_hint = 0.16 if item.get("sentence_initial") else 0.0
+                score = 0.40 + recency + repetition + subject_hint + _compatibility(token, item["text"])
                 candidates.append((score, item))
             candidates.sort(key=lambda pair: pair[0], reverse=True)
             best = candidates[0] if candidates else None
@@ -112,9 +113,15 @@ def analyze_arabic_references(text: str) -> dict:
             })
         # Record content words after analyzing this sentence so pronouns do not
         # incorrectly point forward to nouns later in the same sentence.
+        first_content_seen = False
         for token in tokens:
             if len(token) >= 3 and token not in _STOP and token not in _PRONOUNS:
-                history.append({"text": token, "sentence_index": sentence_index})
+                history.append({
+                    "text": token,
+                    "sentence_index": sentence_index,
+                    "sentence_initial": not first_content_seen,
+                })
+                first_content_seen = True
                 mention_counts[token] += 1
 
     return {
