@@ -25,7 +25,8 @@
 من مجلد المشروع شغّل:
 
 ```bash
-python -m unittest tests.test_structure_understanding tests.test_arabic_linguistics -v
+python -m unittest discover -s tests -p "test_structure_understanding.py" -v
+python -m unittest discover -s tests -p "test_arabic_linguistics.py" -v
 ```
 
 ## حدود الميزة
