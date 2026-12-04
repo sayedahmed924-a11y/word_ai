@@ -1,0 +1,44 @@
+"""Download the optional multilingual-E5-small ONNX files once, while online.
+
+Run: python download_contextual_model.py
+The resulting model is used locally; no text is sent to a server.
+"""
+from __future__ import annotations
+
+import hashlib
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent / "models" / "contextual_arabic"
+BASE = "https://huggingface.co/volantis-labs/multilingual-e5-small/resolve/main/"
+FILES = ("model_qint8_avx512_vnni.onnx", "tokenizer.json", "config.json")
+
+
+def download(name: str) -> None:
+    url = BASE + name
+    destination = ROOT / ("model.onnx" if name.endswith(".onnx") else name)
+    if destination.exists() and destination.stat().st_size > 1024:
+        print(f"Already present: {destination.name}")
+        return
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_suffix(destination.suffix + ".part")
+    request = urllib.request.Request(url, headers={"User-Agent": "WordAI-Offline-Setup/1.0"})
+    print(f"Downloading {name} ...")
+    with urllib.request.urlopen(request, timeout=60) as response, temporary.open("wb") as output:
+        while True:
+            chunk = response.read(1024 * 1024)
+            if not chunk:
+                break
+            output.write(chunk)
+    if temporary.stat().st_size < 1024:
+        temporary.unlink(missing_ok=True)
+        raise RuntimeError(f"Downloaded file is unexpectedly small: {name}")
+    temporary.replace(destination)
+    digest = hashlib.sha256(destination.read_bytes()).hexdigest()
+    print(f"Saved {destination} ({destination.stat().st_size:,} bytes, SHA256 {digest})")
+
+
+if __name__ == "__main__":
+    for filename in FILES:
+        download(filename)
+    print("Model files are ready. Inference can now run offline.")
