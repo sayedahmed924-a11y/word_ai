@@ -1,0 +1,53 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from docx import Document
+from article_intelligence import analyze_article_paragraphs, analyze_docx
+
+
+class ArabicArticleIntelligenceTests(unittest.TestCase):
+    def test_detects_article_title_and_sections(self):
+        result = analyze_article_paragraphs([
+            "أهمية القراءة في بناء المجتمع",
+            "كيف تسهم القراءة في تطوير الإنسان؟",
+            "تعد القراءة من أهم الوسائل التي تساعد الإنسان على اكتساب المعرفة وتوسيع مداركه.",
+            "أولاً: تنمية التفكير",
+            "• تساعد القراءة على تنمية التفكير النقدي.",
+            "وفي الختام، يتضح أن القراءة أساس مهم لتقدم المجتمعات."
+        ])
+        roles = [item["role"] for item in result["paragraphs"]]
+        self.assertEqual(roles[0], "title")
+        self.assertEqual(roles[1], "subheading")
+        self.assertIn("list_item", roles)
+        self.assertIn("conclusion", roles)
+        self.assertFalse(result["integrity"]["text_rewritten"])
+
+    def test_preserves_exact_source_text(self):
+        paragraphs = ["عنوان المقال", "هذه فقرة عربية بها أرقام 12345 ورموز % وEnglish."]
+        result = analyze_article_paragraphs(paragraphs)
+        self.assertEqual([p["text"] for p in result["paragraphs"]], paragraphs)
+        self.assertEqual(result["integrity"], {"source_text_modified":False, "text_rewritten":False})
+
+    def test_detects_caption_and_reference(self):
+        result = analyze_article_paragraphs(["مقال تجريبي", "جدول رقم ٢: مقارنة النتائج", "المراجع", "https://example.com"])
+        roles = [item["role"] for item in result["paragraphs"]]
+        self.assertIn("caption", roles)
+        self.assertIn("section_heading", roles)
+        self.assertIn("reference", roles)
+
+    def test_long_paragraph_warning(self):
+        result = analyze_article_paragraphs(["عنوان المقال", "هذه جملة طويلة. " * 100])
+        self.assertTrue(result["quality"]["long_paragraph_indices"])
+
+    def test_analyzes_docx_without_modifying_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "article.docx"
+            doc = Document()
+            doc.add_paragraph("عنوان المقال")
+            doc.add_paragraph("هذه فقرة عربية توضيحية مكتملة.")
+            doc.add_table(rows=1, cols=1).cell(0, 0).text = "جدول"
+            doc.save(path)
+            result = analyze_docx(path)
+            self.assertEqual(result["source"]["table_count"], 1)
+            self.assertEqual(result["paragraph_count"], 2)
