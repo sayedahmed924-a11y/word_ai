@@ -75,7 +75,23 @@ def train_api():
                 model_info["download"] = "/api/model/" + model_file.name
             except Exception as export_error:
                 model_info = {"available": False, "message": str(export_error)}
-        return jsonify({"ok": True, "result": result, "onnx_model": model_info})
+
+        # Export the separately trained Arabic text classifier, when labeled examples suffice.
+        semantic_info = None
+        if result.get("semantic_training", {}).get("available") and result.get("semantic_model"):
+            try:
+                from semantic_onnx_export import export_semantic_onnx
+                semantic_file = MODELS / (Path(profile_name).stem + "_arabic_semantic_int8.onnx")
+                semantic_info = export_semantic_onnx({
+                    "available": True,
+                    "labels": result["semantic_training"]["labels"],
+                    "model": result["semantic_model"],
+                }, semantic_file)
+                semantic_info["download"] = "/api/model/" + semantic_file.name
+            except Exception as export_error:
+                semantic_info = {"available": False, "message": str(export_error)}
+        return jsonify({"ok": True, "result": result, "onnx_model": model_info,
+                        "arabic_semantic_model": semantic_info})
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
 
