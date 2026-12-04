@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import html
 import json
+import shutil
 from pathlib import Path
 
 from docx import Document
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "generated"
 WORD_DIR = OUT / "word"
 HTML_DIR = OUT / "html"
+ALL_DIR = OUT / "all"
 
 # Two distinct synthetic examples per category; the labels are inferred from their Arabic text.
 PALETTES = {
@@ -236,6 +238,7 @@ def build_html(path, title, sections, palette, table_rows=None, variant=0):
 def main():
     WORD_DIR.mkdir(parents=True, exist_ok=True)
     HTML_DIR.mkdir(parents=True, exist_ok=True)
+    ALL_DIR.mkdir(parents=True, exist_ok=True)
     manifest = []
     for category in SAMPLES:
         palette = PALETTES[category["key"]]
@@ -247,6 +250,8 @@ def main():
             html_path = HTML_DIR / f"{stem}.html"
             build_docx(word_path, title, sections, palette, table_rows, index % 2)
             build_html(html_path, title, sections, palette, table_rows, index % 2)
+            shutil.copy2(word_path, ALL_DIR / word_path.name)
+            shutil.copy2(html_path, ALL_DIR / html_path.name)
             manifest.append({
                 "category": category["label"], "docx": str(word_path.relative_to(ROOT)),
                 "html": str(html_path.relative_to(ROOT)), "synthetic": True
@@ -257,6 +262,7 @@ def main():
     print(f"تم إنشاء {len(manifest)} ملف Word و{len(manifest)} ملف HTML.")
     print(f"ملفات Word: {WORD_DIR}")
     print(f"ملفات HTML: {HTML_DIR}")
+    print(f"كل ملفات التدريب معًا للاختيار مرة واحدة: {ALL_DIR}")
     print("البيانات افتراضية بالكامل. افتح صفحة Word AI واختر الملفات من المجلدين للتدريب.")
 
 if __name__ == "__main__":
