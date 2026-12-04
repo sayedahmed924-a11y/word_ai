@@ -129,7 +129,7 @@ def classify_paragraphs(paragraphs):
     # Captions and quotations are distinct from body paragraphs.
     for i, value in enumerate(texts):
         s = _norm(value)
-        if re.match(r"^(?:شكل|جدول|صورة|رسم)\\s*(?:رقم)?\\s*[٠-٩0-9]+", s):
+        if re.match(r"^(?:شكل|جدول|صورة|رسم)\s*(?:رقم)?\s*[٠-٩0-9]+", s):
             results[i] = {"role":"caption", "confidence":0.91, "reason":"تسمية شكل أو جدول"}
         elif value.strip().startswith(("«", "“", '"')) and value.strip().endswith(("»", "”", '"')):
             results[i] = {"role":"quote", "confidence":0.88, "reason":"نص محاط بعلامات اقتباس"}
