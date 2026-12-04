@@ -1,0 +1,73 @@
+name: Build Quantized Arabic Paragraph Model
+
+on:
+  push:
+    branches: [feature/hybrid-engine-integration]
+    paths:
+      - "train_paragraph_onnx.py"
+      - "seed_arabic_feedback.py"
+      - "arabic_paragraph_onnx_runtime.py"
+      - "structure_understanding.py"
+      - "requirements-onnx.txt"
+      - "training_library/**"
+      - ".github/workflows/build-arabic-onnx.yml"
+  workflow_dispatch:
+    inputs:
+      document_count:
+        description: "Number of synthetic Word documents to generate"
+        required: true
+        default: "100000"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install model and DOCX toolchains
+        run: |
+          python -m pip install -r requirements-onnx.txt
+          python -m pip install python-docx
+      - name: Generate 100,000 professionally formatted Arabic Word files
+        run: |
+          python training_library/build_100k_word_corpus.py --count "${{ inputs.document_count || '100000' }}"
+      - name: Seed Arabic list and implicit-list role examples
+        run: |
+          mkdir -p build models
+          python seed_arabic_feedback.py --output build/seed_feedback.json
+      - name: Extract balanced paragraph-role training set from every DOCX
+        run: |
+          python training_library/extract_large_word_corpus.py --input-dir training_library/generated/word_100k --output build/docx_feedback.json --max-per-role 100
+          python -c "import json,pathlib; a=json.loads(pathlib.Path('build/seed_feedback.json').read_text(encoding='utf-8')); b=json.loads(pathlib.Path('build/docx_feedback.json').read_text(encoding='utf-8')); a['examples'].extend(b['examples']); a['source_documents']=b['source_documents']; a['examples'].sort(key=lambda x: (x.get('role',''), x.get('source',''))); pathlib.Path('build/paragraph_role_feedback.json').write_text(json.dumps(a,ensure_ascii=False),encoding='utf-8')"
+      - name: Train and quantize compact model
+        run: |
+          python train_paragraph_onnx.py --feedback build/paragraph_role_feedback.json --output models/model_quantized.onnx --epochs 10
+      - name: Validate ONNX model on CPU
+        run: |
+          python -c "from arabic_paragraph_onnx_runtime import ArabicParagraphONNX; m=ArabicParagraphONNX('models/model_quantized.onnx'); p=m.predict('عنوان التقرير الرئيسي','مقدمة التقرير','يشرح هذا القسم تفاصيل الموضوع'); assert p['role'] in m.labels; assert 0.0 <= p['confidence'] <= 1.0; print('ONNX CPU inference passed:', p)"
+      - name: Save corpus and training summary
+        run: |
+          python -c "import json,pathlib; d=json.loads(pathlib.Path('build/paragraph_role_feedback.json').read_text(encoding='utf-8')); pathlib.Path('build/training_summary.json').write_text(json.dumps({k:v for k,v in d.items() if k!='examples'},ensure_ascii=False,indent=2),encoding='utf-8')"
+          cd training_library/generated && zip -qr ../../build/arabic_word_100k_corpus.zip word_100k
+          cd "$GITHUB_WORKSPACE"
+          ls -lh build/arabic_word_100k_corpus.zip models/model_quantized.onnx
+      - name: Upload model, 100k DOCX corpus, and training summary
+        uses: actions/upload-artifact@v4
+        with:
+          name: arabic-word-ai-100k-training-pack
+          path: |
+            models/model_quantized.onnx
+            models/model_quantized.labels.json
+            build/arabic_word_100k_corpus.zip
+            build/training_summary.json
+          if-no-files-found: error
+          retention-days: 30

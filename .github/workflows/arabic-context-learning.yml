@@ -1,0 +1,31 @@
+name: Arabic Context Learning Tests
+
+on:
+  push:
+    branches: [feature/hybrid-engine-integration]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-arabic-context:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Test Arabic linguistic analysis
+        run: python -m unittest discover -s tests -p "test_arabic_linguistics.py" -v
+      - name: Test contextual paragraph learning
+        run: python -m unittest discover -s tests -p "test_structure_understanding.py" -v
+      - name: Compile changed Python modules
+        run: python -m py_compile arabic_linguistics.py structure_understanding.py html_server.py

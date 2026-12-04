@@ -143,16 +143,9 @@ def _looks_heading(text):
 
 
 def _document_type(doc):
-    chunks = [_clean(p.text) for p in doc.paragraphs if _clean(p.text)]
-    for table in doc.tables:
-        for row in table.rows:
-            chunks.extend(_clean(c.text) for c in row.cells if _clean(c.text))
-    text = " ".join(chunks).casefold()
-    scores = {}
-    for kind, words in DOCUMENT_TYPES.items():
-        scores[kind] = sum(1 for word in words if word.casefold() in text)
-    best = max(scores, key=scores.get)
-    return best if scores[best] >= 2 else "مستند عام"
+    # Rich explainable analysis is shared with the UI and formatting report.
+    from document_intelligence import analyze_document
+    return analyze_document(doc).get("document_type", "مستند عام")
 
 
 def _content_snapshot(doc):
@@ -680,12 +673,59 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             if recommended:
                 style_profile = "learned:" + style_recommendation["selected_profile"]
             else:
-                style_profile = {
-                    "محضر اجتماع": "minutes",
-                    "كشف بيانات": "data",
-                    "مستند مالي": "data",
-                    "تقرير إداري": "report",
-                }.get(kind, "official")
+                # Semantic fallback: let every locally trained Arabic classifier
+                # inspect the document before selecting a built-in visual template.
+                from semantic_learning import predict_classifier
+                semantic_text = "\\n".join(
+                    [p.text for p in doc.paragraphs] +
+                    [cell.text for table in doc.tables for row in table.rows for cell in row.cells]
+                )[:12000]
+                best_semantic = None
+                for profile_name, learned_item in library.items():
+                    training = learned_item.get("semantic_training", {})
+                    labels = training.get("labels", [])
+                    prediction = None
+                    # Prefer the exported INT8 ONNX model when present; the pure-Python
+                    # classifier remains the no-dependency fallback.
+                    safe_name = re.sub(r"[^A-Za-z0-9_-]+", "_", str(profile_name)).strip("_")[:64] or "word_ai_style"
+                    onnx_path = Path(__file__).resolve().parent / "models" / (safe_name + "_arabic_semantic_int8.onnx")
+                    if training.get("available") and onnx_path.is_file() and labels:
+                        try:
+                            from semantic_onnx_runtime import predict_arabic_document
+                            prediction = predict_arabic_document(semantic_text, onnx_path, labels, filename=source.name, feature_version=training.get("feature_version", 1))
+                        except Exception:
+                            prediction = None
+                    if prediction is None:
+                        prediction = predict_classifier({
+                            "available": training.get("available", False),
+                            "model": learned_item.get("semantic_model"),
+                            "labels": labels,
+                        }, semantic_text, filename=source.name)
+                    if prediction and (best_semantic is None or
+                                       prediction["confidence"] > best_semantic["confidence"]):
+                        best_semantic = dict(prediction, profile_name=profile_name)
+                if best_semantic and best_semantic["confidence"] >= 0.58 and not best_semantic.get("needs_review", False):
+                    kind = best_semantic["document_type"]
+                    semantic_prediction = {
+                        "document_type": kind,
+                        "confidence": best_semantic["confidence"],
+                        "source_profile": best_semantic["profile_name"],
+                    }
+                    style_profile = "learned:" + best_semantic["profile_name"]
+                    style_recommendation = {
+                        "selected_profile": best_semantic["profile_name"],
+                        "confidence": best_semantic["confidence"],
+                        "needs_review": best_semantic["confidence"] < 0.60,
+                        "ranked": [],
+                        "reason": "اختير القالب بعد تصنيف لغوي عربي محلي للمستند.",
+                    }
+                else:
+                    style_profile = {
+                        "محضر اجتماع": "minutes",
+                        "كشف بيانات": "data",
+                        "مستند مالي": "data",
+                        "تقرير إداري": "report",
+                    }.get(kind, "official")
         except Exception as exc:
             style_recommendation = {
                 "selected_profile": None, "confidence": 0.0,
@@ -712,9 +752,9 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             {"available": learned_item.get("semantic_training", {}).get("available", False),
              "model": learned_item.get("semantic_model"),
              "labels": learned_item.get("semantic_training", {}).get("labels", [])},
-            text_for_classification
+            text_for_classification, filename=source.name
         )
-        if semantic_prediction and semantic_prediction["confidence"] >= 0.40:
+        if semantic_prediction and semantic_prediction["confidence"] >= 0.58 and not semantic_prediction.get("needs_review", False):
             kind = semantic_prediction["document_type"]
     if style_profile == "auto":
         style_profile = {
@@ -737,7 +777,10 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         profile = STYLE_PROFILES[style_profile]
     from feedback_learning import apply_learned_style_preferences, build_style_snapshot
     profile, preference_report = apply_learned_style_preferences(profile)
+    from document_intelligence import analyze_document
+    document_intelligence_report = analyze_document(doc, filename=source.name)
     stats = {
+        "document_intelligence": document_intelligence_report,
         "paragraphs": len(doc.paragraphs),
         "headings": 0,
         "tables": len(doc.tables),
@@ -775,9 +818,15 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         except Exception:
             pass
 
+    # Contextual linguistic structure analysis: meaning + sentence form + sequence.
+    from structure_understanding import classify_paragraphs
+    structure_report = classify_paragraphs(doc.paragraphs)
+    stats["structure_understanding"] = structure_report
     nonempty_index = 0
-    for paragraph in doc.paragraphs:
+    for paragraph_index, paragraph in enumerate(doc.paragraphs):
         text = _clean(paragraph.text)
+        role_info = structure_report["paragraphs"][paragraph_index]
+        role = role_info["role"]
         if rtl:
             _set_rtl(paragraph)
         paragraph.paragraph_format.space_after = Pt(profile["space_after"])
@@ -785,9 +834,11 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         if not text:
             continue
         nonempty_index += 1
-        is_title = nonempty_index == 1 and len(text) <= 100
-        is_heading = _looks_heading(text)
-        is_list = bool(re.match(r"^\s*([•●▪◦\-–]|\d+[.)]|[٠-٩]+[.)])\s+", text))
+        is_title = role == "title" and len(text) <= 60 and len(text.split()) <= 8 and not text.rstrip().endswith((".", "؟", "!", "؛", "،"))
+        is_heading = role == "heading" or _looks_heading(text)
+        is_list = role in ("bullet_item", "numbered_item", "list_item", "implicit_list_item") or bool(
+            re.match(r"^\s*([•●▪◦\-–]|\d+[.)]|[٠-٩]+[.)])\s+", text)
+        )
         if is_title:
             paragraph.paragraph_format.space_before = Pt(5)
             paragraph.paragraph_format.space_after = Pt(14)
@@ -810,6 +861,28 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         elif is_list:
             stats["list_items"] += 1
             paragraph.paragraph_format.right_indent = Cm(0.35)
+            paragraph.paragraph_format.keep_together = True
+            for run in paragraph.runs:
+                _font(run, profile["font_size"], color=tuple(profile.get("body_color", (38,50,56))),
+                      font_name=profile.get("font_name", "Arial"))
+        elif role == "caption":
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            paragraph.paragraph_format.space_before = Pt(4)
+            paragraph.paragraph_format.space_after = Pt(8)
+            for run in paragraph.runs:
+                _font(run, max(9, profile["font_size"] - 1), False,
+                      tuple(profile.get("body_color", (70,80,90))), profile.get("font_name", "Arial"))
+        elif role == "quote":
+            paragraph.paragraph_format.right_indent = Cm(0.7)
+            paragraph.paragraph_format.left_indent = Cm(0.4)
+            for run in paragraph.runs:
+                _font(run, profile["font_size"], False,
+                      tuple(profile.get("body_color", (38,50,56))), profile.get("font_name", "Arial"))
+                run.italic = True
+        elif role in ("table_candidate", "table_row_candidate"):
+            # Keep table conversion opt-in; never infer a destructive layout change.
+            paragraph.paragraph_format.right_indent = Cm(0.25)
+            paragraph.paragraph_format.keep_together = True
             for run in paragraph.runs:
                 _font(run, profile["font_size"], color=tuple(profile.get("body_color", (38,50,56))),
                       font_name=profile.get("font_name", "Arial"))
