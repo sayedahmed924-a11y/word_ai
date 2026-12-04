@@ -22,23 +22,68 @@ KEYWORDS = {
     "خطاب رسمي": ("السيد", "تحية طيبة", "نحيط سيادتكم", "يرجى", "وتفضلوا", "الموضوع"),
     "مستند عام": (),
 }
+def normalize_arabic(text):
+    """Normalize Arabic spelling for analysis only; never modify the source document."""
+    value = str(text or "").casefold()
+    value = re.sub(r"[\\u064b-\\u065f\\u0670\\u0640]", "", value)
+    value = value.translate(str.maketrans({
+        "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا",
+        "ى": "ي", "ؤ": "و", "ئ": "ي",
+    }))
+    value = re.sub(r"[^\\w\\u0600-\\u06ff]+", " ", value, flags=re.UNICODE)
+    return re.sub(r"\\s+", " ", value).strip()
+
+
+def _keyword_scores(text, filename=""):
+    body, file_text = normalize_arabic(text), normalize_arabic(filename)
+    scores = {}
+    for label, terms in KEYWORDS.items():
+        score = 0.0
+        for phrase in terms:
+            term = normalize_arabic(phrase)
+            if term and term in body:
+                score += 1.0 + min(1.0, len(term.split()) * 0.25)
+            if term and term in file_text:
+                score += 1.5
+        scores[label] = score
+    if re.search(r"(?:الرقم الجامعي|رقم الطالب).{0,50}(?:الاسم|الفرقة)|الاسم.{0,40}(?:الرقم|الدرجة)", body):
+        scores["كشف بيانات"] += 2.0
+    if re.search(r"(?:اجمالي|المتبقي|المدفوع|الخصم).{0,35}(?:جنيه|مبلغ|رسوم)", body):
+        scores["مستند مالي"] += 2.0
+    if re.search(r"(?:السيد|السادة).{0,45}(?:تحية طيبة|وبعد)", body):
+        scores["خطاب رسمي"] += 2.0
+    if "محضر" in body and ("الحضور" in body or "جدول الاعمال" in body):
+        scores["محضر اجتماع"] += 2.0
+    return scores
+
+
 def infer_document_type(text, filename=""):
-    source = (str(filename) + " " + str(text)).casefold()
-    scores = {label: sum(2 if phrase in str(filename).casefold() else 1
-                         for phrase in terms if phrase.casefold() in source)
-              for label, terms in KEYWORDS.items()}
-    label = max(scores, key=scores.get)
-    return label if scores[label] >= 2 else "مستند عام"
+    ranked = sorted(_keyword_scores(text, filename).items(), key=lambda item: item[1], reverse=True)
+    if not ranked or ranked[0][1] < 2.0:
+        return "مستند عام"
+    if len(ranked) > 1 and ranked[0][1] - ranked[1][1] < 0.35 and ranked[0][1] < 3.0:
+        return "مستند عام"
+    return ranked[0][0]
+
 
 def text_vector(text):
-    tokens = re.findall(r"[\w\u0600-\u06ff]+", (text or "").casefold(), flags=re.UNICODE)
+    """Compact hybrid word and Arabic character n-gram representation."""
+    tokens = normalize_arabic(text).split()
     values = [0.0] * FEATURES
-    grams = tokens + [tokens[i] + "_" + tokens[i+1] for i in range(len(tokens)-1)]
-    for token in grams:
-        digest = hashlib.sha256(token.encode("utf-8", "ignore")).digest()
+    features = []
+    features.extend(("w:" + token, 1.0) for token in tokens)
+    features.extend(("b:" + tokens[i] + "_" + tokens[i+1], 0.8)
+                    for i in range(len(tokens)-1))
+    for token in tokens:
+        padded = "^" + token + "$"
+        for n in (3, 4):
+            features.extend(("c:" + padded[i:i+n], 0.28)
+                            for i in range(max(0, len(padded)-n+1)))
+    for feature, weight in features:
+        digest = hashlib.blake2b(feature.encode("utf-8", "ignore"), digest_size=8).digest()
         index = int.from_bytes(digest[:4], "big") % FEATURES
         sign = 1.0 if digest[4] & 1 else -1.0
-        values[index] += sign
+        values[index] += sign * weight
     norm = math.sqrt(sum(x*x for x in values)) or 1.0
     return [x / norm for x in values]
 
@@ -138,12 +183,40 @@ def train_classifier(samples, epochs=20, seed=23):
             "confusion_matrix":confusion,"per_class_metrics":per_class,
             "loss":round(loss,6),"model":{"layers":layers}}
 
-def predict_classifier(payload, text):
+def predict_classifier(payload, text, filename=""):
+    """Combine learned probabilities with explainable lexical evidence."""
     if not payload or not payload.get("available") or not payload.get("model"):
         return None
-    values = text_vector(text)
-    for li,layer in enumerate(payload["model"]["layers"]):
-        z=[sum(w*v for w,v in zip(row,values))+b for row,b in zip(layer["w"],layer["b"])]
-        values=_softmax(z) if li==len(payload["model"]["layers"])-1 else [math.tanh(max(-10,min(10,v))) for v in z]
-    index=max(range(len(values)),key=lambda i:values[i])
-    return {"document_type":payload["labels"][index],"confidence":round(values[index],4)}
+    activations = text_vector(text)
+    for li, layer in enumerate(payload["model"]["layers"]):
+        z = [sum(w*v for w, v in zip(row, activations)) + b
+             for row, b in zip(layer["w"], layer["b"])]
+        activations = (_softmax(z) if li == len(payload["model"]["layers"])-1
+                       else [math.tanh(max(-10, min(10, v))) for v in z])
+    labels = list(payload.get("labels", []))
+    if not labels or len(labels) != len(activations):
+        return None
+    model_probs = list(activations)
+    lexical = _keyword_scores(text, filename)
+    lexical_values = [lexical.get(label, 0.0) for label in labels]
+    peak = max(lexical_values) if lexical_values else 0.0
+    lexical_probs = (_softmax([min(8.0, value-peak) * 0.85 for value in lexical_values])
+                     if peak else [1.0/len(labels)] * len(labels))
+    combined = [0.78*m + 0.22*k for m, k in zip(model_probs, lexical_probs)]
+    order = sorted(range(len(combined)), key=lambda i: combined[i], reverse=True)
+    best = order[0]
+    margin = combined[best] - (combined[order[1]] if len(order) > 1 else 0.0)
+    normalized = normalize_arabic(text)
+    evidence = [term for term in KEYWORDS.get(labels[best], ())
+                if normalize_arabic(term) in normalized]
+    confidence = combined[best]
+    if not evidence and lexical[labels[best]] == 0:
+        confidence *= 0.82
+    return {
+        "document_type": labels[best],
+        "confidence": round(confidence, 4),
+        "margin": round(margin, 4),
+        "needs_review": confidence < 0.58 or margin < 0.12,
+        "evidence": evidence[:8],
+        "model_confidence": round(model_probs[best], 4),
+    }
