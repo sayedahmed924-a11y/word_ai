@@ -23,6 +23,10 @@ def engine_status() -> dict[str, Any]:
         "neural_style_learning": False,
         "semantic_classifier": False,
         "feedback_memory": False,
+        "paragraph_onnx_model_file": False,
+        "style_recommender": False,
+        "quality_assessment": False,
+        "automatic_format_repair": False,
         "optional_llm": False,
     }
     try:
@@ -50,6 +54,16 @@ def engine_status() -> dict[str, Any]:
         status["feedback_memory"] = True
     except Exception:
         pass
+    root = Path(__file__).resolve().parent
+    status["paragraph_onnx_model_file"] = (root / "models" / "model_quantized.onnx").is_file()
+    for module_name, key in (("style_recommender", "style_recommender"),
+                             ("quality_assessment", "quality_assessment"),
+                             ("auto_format_repair", "automatic_format_repair")):
+        try:
+            __import__(module_name)
+            status[key] = True
+        except Exception:
+            pass
     try:
         import llama_cpp  # noqa: F401
         status["optional_llm"] = True
@@ -134,7 +148,8 @@ def format_document(
     if not isinstance(report, dict):
         raise RuntimeError("لم يُرجع محرك التنسيق تقريرًا صالحًا.")
     report["hybrid_engine"] = {
-        "version": 1,
+        "version": 2,
+        "specialization": "Word document formatting only",
         "style_profile_requested": style_profile,
         "offline": True,
         "content_preservation_required": bool(require_content_preservation),
