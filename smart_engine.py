@@ -1026,14 +1026,14 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         stats["converted_paragraphs"] = convert_labeled_blocks(doc, rtl=rtl, profile=profile)
 
     if format_tables:
-        for table in doc.tables:
+        for table_index, table in enumerate(doc.tables):
             table.alignment = WD_TABLE_ALIGNMENT.CENTER
             try:
                 table.style = "Table Grid"
             except Exception:
                 pass
             table_decision = next((item for item in semantic_plan.get("table_decisions", [])
-                                   if item.get("table_index") == doc.tables.index(table)), None)
+                                   if item.get("table_index") == table_index), None)
             header_is_confident = table_decision is None or table_decision.get("decision") == "apply_table_header_style"
             for row_index, row in enumerate(table.rows):
                 for cell in row.cells:
