@@ -11,7 +11,7 @@ from typing import Any, Iterable
 MODEL_NAME = "Word AI Arabic Document Intelligence"
 MODEL_VERSION = "1.0.0"
 PIPELINE_COMPONENTS = (
-    "document_intelligence", "structure_understanding", "arabic_linguistics",
+    "document_intelligence", "formal_document_intelligence", "structure_understanding", "arabic_linguistics",
     "article_intelligence", "article_semantics", "arabic_word_sense",
     "arabic_reference_resolution", "arabic_content_understanding",
     "arabic_syntax_analysis", "arabic_semantic_map", "document_structure",
@@ -49,6 +49,17 @@ class WordAIModel:
         result["word_ai_model"] = {"name": MODEL_NAME, "version": MODEL_VERSION,
                                    "pipeline": "unified_hybrid_pipeline"}
         return result
+
+
+    def analyze_formal_text(self, paragraphs: Iterable[str]) -> dict[str, Any]:
+        """Classify official Arabic document type and paragraph roles conservatively."""
+        from formal_document_intelligence import analyze_formal_document
+        return analyze_formal_document(paragraphs)
+
+    def analyze_formal_docx(self, source: str | Path) -> dict[str, Any]:
+        """Analyze top-level DOCX paragraphs as an official Arabic document."""
+        from training_library.docx_teacher_workflow import extract_docx_paragraphs
+        return self.analyze_formal_text(extract_docx_paragraphs(source))
 
     def analyze_docx(self, source: str | Path) -> dict[str, Any]:
         from article_intelligence import analyze_docx
