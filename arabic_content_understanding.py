@@ -8,9 +8,9 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-DIACRITICS = re.compile(r"[\\u064b-\\u065f\\u0670\\u0640]")
-WORD = re.compile(r"[\\u0600-\\u06ff]+|[A-Za-z]+|[0-9٠-٩]+")
-SENTENCE_SPLIT = re.compile(r"(?<=[.!؟؛?])\\s+|\\n+")
+DIACRITICS = re.compile(r"[\u064b-\u065f\u0670\u0640]")
+WORD = re.compile(r"[\u0600-\u06ff]+|[A-Za-z]+|[0-9٠-٩]+")
+SENTENCE_SPLIT = re.compile(r"(?<=[.!؟؛?])\s+|\n+")
 TRANSLATE = str.maketrans({"أ":"ا","إ":"ا","آ":"ا","ى":"ي","ؤ":"و","ئ":"ي"})
 STOP = {"من","في","على","الى","عن","مع","هذا","هذه","ذلك","تلك","التي","الذي","هو","هي","كان","كانت","يكون","تكون","تم","قد","ما","لا","لم","لن","ان","ثم","او","و","ف","ب","ل","كل","بعض","بين","عند","كما","حيث","بعد","قبل","حتى","اذا","هناك","هنا","به","لها"}
 FUNCTIONS = {
@@ -40,13 +40,13 @@ MODAL = {
  "necessity":("يجب","يلزم","يتعين","ضرورة"),
  "recommendation":("يفضل","ينبغي","يوصى","من الأفضل"),
 }
-DATE = re.compile(r"(?<!\\w)(?:[0-9٠-٩]{1,2}[/.-][0-9٠-٩]{1,2}[/.-][0-9٠-٩]{2,4}|[0-9٠-٩]{4})(?!\\w)")
+DATE = re.compile(r"(?<!\w)(?:[0-9٠-٩]{1,2}[/.-][0-9٠-٩]{1,2}[/.-][0-9٠-٩]{2,4}|[0-9٠-٩]{4})(?!\w)")
 NUMBER = re.compile(r"[0-9٠-٩]+(?:[,.٫][0-9٠-٩]+)?")
 CURRENCY = re.compile(r"(?:جنيه|جنيهًا|جنيهات|دولار|ريال|درهم|د\.ك|EGP|USD)",re.I)
 
 def normalize(text):
  value=DIACRITICS.sub("",str(text or "").casefold()).translate(TRANSLATE)
- return re.sub(r"\\s+"," ",value).strip()
+ return re.sub(r"\s+"," ",value).strip()
 
 def _hits(text, mapping):
  norm=normalize(text); found=[]
@@ -75,7 +75,7 @@ def analyze_arabic_content(paragraphs):
    norm=normalize(sentence)
    negation=[]
    for marker in ("لا","لم","لن","ليس","ليست","غير","عدم","دون"):
-    if re.search(r"(?<![\\u0600-\\u06ff])"+marker+r"(?![\\u0600-\\u06ff])",norm):
+    if re.search(r"(?<![\u0600-\u06ff])"+marker+r"(?![\u0600-\u06ff])",norm):
      negation.append(marker)
    dates=DATE.findall(sentence)
    numbers=NUMBER.findall(sentence)
