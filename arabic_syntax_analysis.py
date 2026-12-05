@@ -28,7 +28,7 @@ def _is_verb_candidate(token):
     if word in COMMON_VERBS:
         return True
     if len(word) >= 4 and word[0] in VERB_PREFIXES and word[1] in "بتثجحخدذرزسشصضطظعغفقكلمنهوي":
-        return word.endswith(("","ون","ين","ان","ت","وا"))
+        return word.endswith(("ون","ين","ان","ت","وا"))
     return False
 
 def analyze_sentence_syntax(sentence):
