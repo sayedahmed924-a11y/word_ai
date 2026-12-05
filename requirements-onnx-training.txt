@@ -1,0 +1,4 @@
+# Optional dependencies for training and exporting the paragraph-role ONNX model
+-r requirements-html.txt
+numpy>=1.26,<3
+onnx>=1.16,<2
