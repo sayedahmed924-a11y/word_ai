@@ -163,7 +163,7 @@ class FeedbackLearningTests(unittest.TestCase):
             )
             after = get_profile_feedback_summary("legacy-style", path)
             stored = json.loads(path.read_text(encoding="utf-8"))
-            self.assertEqual(stored["version"], 2)
+            self.assertEqual(stored["version"], 3)
             self.assertEqual(after["accepted"], 4)
             self.assertEqual(after["rejected"], 1)
 
