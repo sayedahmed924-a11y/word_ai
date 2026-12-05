@@ -56,5 +56,20 @@ class DocxTeacherWorkflowTests(unittest.TestCase):
             self.assertFalse(feedback.exists())
 
 
+    def test_review_cannot_inject_low_confidence_proposal(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "sample.docx"
+            review = Path(folder) / "review.json"
+            feedback = Path(folder) / "feedback.json"
+            self.make_docx(source)
+            create_review(source, review)
+            payload = json.loads(review.read_text(encoding="utf-8"))
+            payload["min_confidence"] = 0.01
+            payload["items"].append({"proposal_id": "forged-low-confidence-id"})
+            review.write_text(json.dumps(payload), encoding="utf-8")
+            result = approve_review(source, review, ["forged-low-confidence-id"], feedback_path=feedback)
+            self.assertEqual(result["saved_feedback_records"], 0)
+            self.assertFalse(feedback.exists())
+
 if __name__ == "__main__":
     unittest.main()
