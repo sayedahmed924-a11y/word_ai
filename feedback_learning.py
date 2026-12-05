@@ -35,7 +35,7 @@ def default_feedback_path():
 
 
 def _empty_store():
-    return {"version": 2, "profiles": {}, "preferences": {}}
+    return {"version": 3, "profiles": {}, "preferences": {}, "preferences_by_profile": {}}
 
 
 def _read_store(path=None):
@@ -52,6 +52,9 @@ def _read_store(path=None):
     data.setdefault("preferences", {})
     if not isinstance(data["preferences"], dict):
         data["preferences"] = {}
+    data.setdefault("preferences_by_profile", {})
+    if not isinstance(data["preferences_by_profile"], dict):
+        data["preferences_by_profile"] = {}
     return data
 
 
@@ -140,12 +143,22 @@ def _aggregate_values(values):
     return json.loads(Counter(encoded).most_common(1)[0][0])
 
 
-def get_dimension_learning_summary(feedback_path=None):
-    """Summarize approved and corrected examples by visual dimension."""
+def _preferences_for_profile(store, profile_name=None):
+    """Return isolated feedback preferences for one document/style profile."""
+    if profile_name:
+        scoped = store.get("preferences_by_profile", {}).get(str(profile_name), {})
+        if isinstance(scoped, dict) and scoped:
+            return scoped
+    return store.get("preferences", {})
+
+
+def get_dimension_learning_summary(feedback_path=None, profile_name=None):
+    """Summarize feedback for one document type, or legacy/global feedback."""
     store = _read_store(feedback_path)
+    preferences = _preferences_for_profile(store, profile_name)
     result = {}
     for category in DIMENSION_FIELDS:
-        item = store.get("preferences", {}).get(category, {})
+        item = preferences.get(category, {})
         liked = item.get("liked", []) if isinstance(item, dict) else []
         disliked = item.get("disliked", []) if isinstance(item, dict) else []
         result[category] = {
@@ -156,17 +169,18 @@ def get_dimension_learning_summary(feedback_path=None):
     return result
 
 
-def apply_learned_style_preferences(profile, feedback_path=None):
-    """Personalize only dimensions with >=2 approvals and >=1 explicit correction."""
+def apply_learned_style_preferences(profile, feedback_path=None, profile_name=None):
+    """Personalize one document profile only after >=2 approvals and >=1 correction."""
     if not isinstance(profile, dict):
         return profile, {"applied": False, "dimensions": [], "changed_fields": []}
     result = dict(profile)
     store = _read_store(feedback_path)
     applied_dimensions, changed_fields = [], []
+    preferences = _preferences_for_profile(store, profile_name)
     for category, fields in DIMENSION_FIELDS.items():
         if not fields:
             continue
-        item = store.get("preferences", {}).get(category, {})
+        item = preferences.get(category, {})
         if not isinstance(item, dict):
             continue
         liked, disliked = item.get("liked", []), item.get("disliked", [])
@@ -194,7 +208,7 @@ def apply_learned_style_preferences(profile, feedback_path=None):
         "applied": bool(changed_fields),
         "dimensions": applied_dimensions,
         "changed_fields": changed_fields,
-        "summary": get_dimension_learning_summary(feedback_path),
+        "summary": get_dimension_learning_summary(feedback_path, profile_name),
     }
 
 
@@ -220,7 +234,7 @@ def get_profile_feedback_summary(profile_name, feedback_path=None):
         "corrections": dict(item.get("corrections", {})) if isinstance(item.get("corrections", {}), dict) else {},
         "recommendation_adjustment": round(adjustment, 4),
         "enough_feedback": total >= 3,
-        "dimension_learning": get_dimension_learning_summary(feedback_path),
+        "dimension_learning": get_dimension_learning_summary(feedback_path, profile_name),
     }
 
 
@@ -270,15 +284,18 @@ def record_format_feedback(
         item["ratings_total"] = int(item.get("ratings_total", 0)) + rating
         item["ratings_count"] = int(item.get("ratings_count", 0)) + 1
     correction_counts = item.setdefault("corrections", {})
+    scoped_preferences = store.setdefault("preferences_by_profile", {}).setdefault(
+        profile_name.strip(), {}
+    )
     for category in sorted(categories):
         correction_counts[category] = int(correction_counts.get(category, 0)) + 1
         if category in snapshot:
-            _append_preference(store, category, "disliked", snapshot[category])
+            _append_preference(scoped_preferences, category, "disliked", snapshot[category])
     if accepted:
         for category, values in snapshot.items():
-            _append_preference(store, category, "liked", values)
+            _append_preference(scoped_preferences, category, "liked", values)
     item["last_feedback_utc"] = datetime.now(timezone.utc).isoformat()
-    store["version"] = 2
+    store["version"] = 3
     _write_store(store, feedback_path)
     return get_profile_feedback_summary(profile_name, feedback_path)
 
