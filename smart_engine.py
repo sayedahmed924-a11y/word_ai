@@ -807,7 +807,10 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             raise ValueError("قالب التنسيق المحدد غير معروف.")
         profile = STYLE_PROFILES[style_profile]
     from feedback_learning import apply_learned_style_preferences, build_style_snapshot
-    profile, preference_report = apply_learned_style_preferences(profile)
+    feedback_profile_key = style_profile.split(":", 1)[1] if style_profile.startswith("learned:") else style_profile
+    profile, preference_report = apply_learned_style_preferences(
+        profile, profile_name=feedback_profile_key
+    )
     from document_intelligence import analyze_document
     document_intelligence_report = analyze_document(doc, filename=source.name)
     stats = {
@@ -1019,7 +1022,6 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     from feedback_learning import get_profile_feedback_summary
     stats["quality_report"] = evaluate_format_quality(doc, profile, rtl=rtl)
     stats["quality_report"]["learned_preferences"] = preference_report
-    feedback_profile_key = style_profile.split(":", 1)[1] if style_profile.startswith("learned:") else style_profile
     stats["feedback_profile_key"] = feedback_profile_key
     stats["profile_feedback"] = get_profile_feedback_summary(feedback_profile_key)
     stats["quality_report"]["feedback_summary"] = stats["profile_feedback"]
