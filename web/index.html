@@ -293,7 +293,7 @@ async function analyzeFormalDocument(){
    const card=document.createElement("div");card.className="paragraph-card";
    const text=document.createElement("div");text.className="paragraph-text";text.textContent=item.text;card.appendChild(text);
    const meta=document.createElement("div");meta.className="paragraph-meta";
-   meta.textContent="الوظيفة: "+(formalRoleNames[item.role]||item.label||item.role)+" — الثقة: "+Math.round((item.confidence||0)*100)+"% — السبب: "+item.evidence;
+   meta.textContent="المستند الفرعي: "+(item.section_id||1)+" — الوظيفة: "+(formalRoleNames[item.role]||item.label||item.role)+" — العلاقة: "+(item.relation_explanation||"") +" — الثقة: "+Math.round((item.confidence||0)*100)+"% — السبب: "+item.evidence;
    card.appendChild(meta);
    if(item.requires_review){const warning=document.createElement("div");warning.className="notice";warning.textContent="هذا التصنيف غير مؤكد ويحتاج مراجعة بشرية.";card.appendChild(warning)}
    out.appendChild(card);
