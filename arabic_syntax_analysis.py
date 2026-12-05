@@ -7,8 +7,8 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-DIACRITICS = re.compile(r"[\\u064b-\\u065f\\u0670\\u0640]")
-TOKEN = re.compile(r"[\\u0600-\\u06ff]+|[0-9٠-٩]+")
+DIACRITICS = re.compile(r"[\u064b-\u065f\u0670\u0640]")
+TOKEN = re.compile(r"[\u0600-\u06ff]+|[0-9٠-٩]+")
 VERB_PREFIXES = ("ي", "ت", "أ", "ن")
 NOMINAL_PARTICLES = {"إن", "أن", "لكن", "ليت", "لعل", "كأن"}
 PREPOSITIONS = {"من", "إلى", "عن", "على", "في", "ب", "ل", "ك", "حتى", "منذ"}
