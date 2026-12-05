@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 from flask import Flask, jsonify, request, send_file, send_from_directory
 from hybrid_engine import engine_status, format_document, train_from_examples
+from word_ai_model import load_model
 
 ROOT = Path(__file__).resolve().parent
 WORK = ROOT / "web_workspace"
@@ -26,6 +27,14 @@ def home():
 @app.get("/api/status")
 def status():
     return jsonify({"ok": True, "engines": engine_status()})
+
+@app.get("/api/model/info")
+def unified_model_info_api():
+    """Expose the single unified offline model facade and component inventory."""
+    try:
+        return jsonify({"ok": True, "model": load_model(style_library_path=LIBRARY).info()})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
 
 def save_upload(file, allowed):
     if not file or not file.filename:
