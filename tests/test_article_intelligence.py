@@ -144,3 +144,38 @@ class ArabicArticleIntelligenceTests(unittest.TestCase):
         labels = [item["label"] for item in result["concept_candidates"]]
         self.assertIn("التعليم", labels)
         self.assertIn("المجتمع", labels)
+
+    def test_semantic_formatting_recommends_definition_obligation_and_result(self):
+        from formatting_decisions import build_formatting_plan
+        paragraphs = [
+            {"index":0,"text":"يقصد بالتعليم اكتساب المعرفة.","role":"body","confidence":0.91,"style":{}},
+            {"index":1,"text":"يجب على الطالب تقديم الطلب.","role":"body","confidence":0.91,"style":{}},
+            {"index":2,"text":"لذلك تتحسن النتائج.","role":"body","confidence":0.91,"style":{}},
+        ]
+        content = {"sentences":[
+            {"paragraph_index":0,"functions":[{"type":"definition"}],"intent_evidence":[]},
+            {"paragraph_index":1,"functions":[],"intent_evidence":[{"type":"obligation"}]},
+            {"paragraph_index":2,"functions":[{"type":"result"}],"intent_evidence":[]},
+        ]}
+        plan = build_formatting_plan({"paragraphs":paragraphs},content_understanding=content)
+        roles = [item["semantic_role"] for item in plan["semantic_decisions"]]
+        self.assertEqual(roles, ["obligation","definition","result"])
+        self.assertTrue(all(item["source_text_preserved"] for item in plan["semantic_decisions"]))
+        self.assertTrue(plan["policy"]["semantic_styles_are_proposals_only"])
+
+    def test_semantic_formatting_does_not_override_low_confidence(self):
+        from formatting_decisions import build_formatting_plan
+        plan = build_formatting_plan(
+            {"paragraphs":[{"index":0,"text":"يجب الحضور.","role":"paragraph","confidence":0.4}]},
+            content_understanding={"sentences":[{"paragraph_index":0,"functions":[],"intent_evidence":[{"type":"obligation"}]}]}
+        )
+        self.assertEqual(plan["semantic_decisions"], [])
+        self.assertEqual(plan["decisions"][0]["decision"], "manual_review")
+
+    def test_table_formatting_is_suggested_without_restructuring(self):
+        from formatting_decisions import build_formatting_plan
+        plan = build_formatting_plan({"paragraphs":[]},table_analysis={"tables":[
+            {"table_index":0,"header_candidate":True,"row_count":2,"column_count":2,"header_candidate_values":["الاسم","الدرجة"]}
+        ]})
+        self.assertEqual(plan["table_decisions"][0]["decision"], "apply_table_header_style")
+        self.assertTrue(plan["policy"]["tables_are_never_restructured_automatically"])
