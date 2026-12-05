@@ -27,7 +27,7 @@ def discover_training_examples(folder, recursive=True, max_files=DEFAULT_MAX_FIL
             found.append(path)
         except OSError:
             continue
-    found.sort(key=lambda item: str(item).casefold())
+    found.sort(key=lambda item: (item.name.casefold(), str(item).casefold()))
     if len(found) > max_files:
         raise ValueError(
             f"عدد النماذج {len(found)} يتجاوز الحد الآمن {max_files}. "
