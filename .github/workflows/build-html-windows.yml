@@ -17,6 +17,7 @@ on:
       - "contextual_semantics.py"
       - "idea_analysis.py"
       - "arabic_figurative_language.py"
+      - "formatting_decisions.py"
       - "download_contextual_model.py"
       - "requirements-contextual.txt"
       - "arabic_paragraph_onnx_runtime.py"
@@ -73,11 +74,11 @@ jobs:
           if (!(Test-Path "models/contextual_arabic/model.onnx")) { throw "Contextual Arabic ONNX model was not downloaded." }
           if (!(Test-Path "web/index.html")) { throw "HTML interface missing." }
       - name: Compile application
-        run: python -m compileall -q html_server.py hybrid_engine.py smart_engine.py document_intelligence.py structure_understanding.py article_intelligence.py article_semantics.py arabic_word_sense.py arabic_reference_resolution.py contextual_semantics.py idea_analysis.py arabic_figurative_language.py download_contextual_model.py arabic_paragraph_onnx_runtime.py
+        run: python -m compileall -q html_server.py hybrid_engine.py smart_engine.py document_intelligence.py structure_understanding.py article_intelligence.py article_semantics.py arabic_word_sense.py arabic_reference_resolution.py contextual_semantics.py idea_analysis.py arabic_figurative_language.py formatting_decisions.py download_contextual_model.py arabic_paragraph_onnx_runtime.py
       - name: Build self-contained onedir application
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --onedir --console --name WordAIWeb --add-data "web;web" --add-data "models;models" --collect-all flask --collect-all werkzeug --collect-all jinja2 --collect-all itsdangerous --collect-all click --collect-all onnxruntime --collect-all tokenizers --collect-all numpy --hidden-import smart_engine --hidden-import document_intelligence --hidden-import structure_understanding --hidden-import article_intelligence --hidden-import article_semantics --hidden-import arabic_word_sense --hidden-import arabic_reference_resolution --hidden-import contextual_semantics --hidden-import idea_analysis --hidden-import arabic_figurative_language --hidden-import tokenizers --hidden-import arabic_linguistics --hidden-import arabic_paragraph_onnx_runtime --hidden-import style_learning --hidden-import neural_style --hidden-import semantic_learning --hidden-import feedback_learning --hidden-import tiny_color_ai --hidden-import tiny_model html_server.py
+          pyinstaller --noconfirm --clean --onedir --console --name WordAIWeb --add-data "web;web" --add-data "models;models" --collect-all flask --collect-all werkzeug --collect-all jinja2 --collect-all itsdangerous --collect-all click --collect-all onnxruntime --collect-all tokenizers --collect-all numpy --hidden-import smart_engine --hidden-import document_intelligence --hidden-import structure_understanding --hidden-import article_intelligence --hidden-import article_semantics --hidden-import arabic_word_sense --hidden-import arabic_reference_resolution --hidden-import contextual_semantics --hidden-import idea_analysis --hidden-import arabic_figurative_language --hidden-import formatting_decisions --hidden-import tokenizers --hidden-import arabic_linguistics --hidden-import arabic_paragraph_onnx_runtime --hidden-import style_learning --hidden-import neural_style --hidden-import semantic_learning --hidden-import feedback_learning --hidden-import tiny_color_ai --hidden-import tiny_model html_server.py
       - name: Smoke test packaged executable
         shell: pwsh
         run: |
