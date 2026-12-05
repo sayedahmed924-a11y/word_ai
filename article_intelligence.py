@@ -132,6 +132,8 @@ def analyze_article_paragraphs(paragraphs: Iterable[str]) -> dict:
     contextual_model_analysis = analyze_contextual_cohesion(texts)
     from idea_analysis import analyze_main_and_supporting_ideas
     idea_analysis = analyze_main_and_supporting_ideas(texts, contextual_model_analysis)
+    from arabic_figurative_language import analyze_arabic_figurative_language
+    figurative_analysis = analyze_arabic_figurative_language(texts)
     counts = Counter(item["role"] for item in results)
     meaningful = [item for item in results if item["role"] not in {"blank", "metadata"}]
     low_confidence = [item["index"] for item in meaningful if item["confidence"] < 0.70]
@@ -165,6 +167,7 @@ def analyze_article_paragraphs(paragraphs: Iterable[str]) -> dict:
         "reference_analysis":reference_analysis,
         "contextual_model_analysis":contextual_model_analysis,
         "idea_analysis":idea_analysis,
+        "figurative_analysis":figurative_analysis,
         "quality": {
             "structure_score":score,
             "low_confidence_indices":low_confidence,
