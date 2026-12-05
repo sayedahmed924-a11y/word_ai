@@ -61,6 +61,23 @@ class ArticleAnalysisApiTests(unittest.TestCase):
                 self.assertTrue(summary["tables"]["active"])
                 self.assertTrue(summary["headings"]["active"])
 
+    def test_semantic_format_feedback_api_remembers_role_decisions(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import semantic_format_feedback
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"semantic.json"
+            client=app.test_client()
+            with patch.object(semantic_format_feedback,"DEFAULT_PATH",path):
+                accepted=client.post("/api/semantic-format/feedback",json={
+                    "profile_name":"report","role":"definition","accepted":True})
+                rejected=client.post("/api/semantic-format/feedback",json={
+                    "profile_name":"report","role":"definition","accepted":False})
+            self.assertEqual(accepted.status_code,200)
+            self.assertEqual(rejected.status_code,200)
+            self.assertEqual(rejected.get_json()["feedback"]["rejected"],1)
+
     def test_format_feedback_api_rejects_unknown_dimension(self):
         client = app.test_client()
         response = client.post("/api/format/feedback", json={
