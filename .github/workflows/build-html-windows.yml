@@ -10,6 +10,7 @@ on:
       - "document_intelligence.py"
       - "start_word_ai_portable.bat"
       - "structure_understanding.py"
+      - "feedback_learning.py"
       - "article_intelligence.py"
       - "article_semantics.py"
       - "arabic_word_sense.py"
@@ -74,7 +75,7 @@ jobs:
           if (!(Test-Path "models/contextual_arabic/model.onnx")) { throw "Contextual Arabic ONNX model was not downloaded." }
           if (!(Test-Path "web/index.html")) { throw "HTML interface missing." }
       - name: Compile application
-        run: python -m compileall -q html_server.py hybrid_engine.py smart_engine.py document_intelligence.py structure_understanding.py article_intelligence.py article_semantics.py arabic_word_sense.py arabic_reference_resolution.py contextual_semantics.py idea_analysis.py arabic_figurative_language.py formatting_decisions.py download_contextual_model.py arabic_paragraph_onnx_runtime.py
+        run: python -m compileall -q html_server.py hybrid_engine.py smart_engine.py document_intelligence.py structure_understanding.py feedback_learning.py article_intelligence.py article_semantics.py arabic_word_sense.py arabic_reference_resolution.py contextual_semantics.py idea_analysis.py arabic_figurative_language.py formatting_decisions.py download_contextual_model.py arabic_paragraph_onnx_runtime.py
       - name: Build self-contained onedir application
         shell: pwsh
         run: |
