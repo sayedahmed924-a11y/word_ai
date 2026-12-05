@@ -40,5 +40,28 @@ class FormalDocumentIntelligenceTests(unittest.TestCase):
         ])
         self.assertEqual(report["document_type"], "mixed_official_bundle")
 
+    def test_links_paragraphs_to_document_sections_and_attachments(self):
+        report = analyze_formal_document([
+            "خطاب تحويل الطالب",
+            "السيد / مدير شئون الطلاب",
+            "بالإشارة إلى طلب التحويل وتسليم الملف",
+            "مرفقات:",
+            "1- أصل شهادة الميلاد",
+            "بيان حالة",
+            "الطالب / أحمد محمد",
+            "قيد بالسنة الإعدادية وكانت نتيجته ناجح",
+        ])
+        self.assertEqual(report["summary"]["section_count"], 2)
+        self.assertEqual(report["paragraphs"][3]["relation"], "introduces")
+        self.assertEqual(report["paragraphs"][4]["relation"], "belongs_to_attachments")
+        self.assertEqual(report["paragraphs"][6]["relation"], "identifies_student")
+        self.assertEqual(report["paragraphs"][7]["relation"], "belongs_to_student_record")
+        self.assertNotEqual(report["paragraphs"][0]["section_id"], report["paragraphs"][5]["section_id"])
+
+    def test_unlinked_attachment_item_is_flagged_for_review(self):
+        report = analyze_formal_document(["بيان حالة", "1- صورة بطاقة"])
+        self.assertTrue(report["paragraphs"][1]["requires_review"])
+        self.assertEqual(report["paragraphs"][1]["relation"], "unlinked_list_item")
+
 if __name__ == "__main__":
     unittest.main()
