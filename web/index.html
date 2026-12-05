@@ -208,6 +208,22 @@ function renderFormattingPlan(out,analysis){
  const stats=document.createElement("p");stats.className="status";
  stats.textContent="أنماط مقترحة: "+(summary.styles_proposed||0)+" — تحتاج مراجعة: "+(summary.manual_review||0)+" — تعبيرات مجازية للمراجعة فقط: "+(summary.figurative_candidates_for_review_only||0);
  panel.appendChild(stats);
+ const semanticTitle=document.createElement("h3");semanticTitle.textContent="اقتراحات التنسيق حسب المعنى";panel.appendChild(semanticTitle);
+ (plan.semantic_decisions||[]).forEach(item=>{
+  const card=document.createElement("div");card.className="paragraph-card";
+  const source=document.createElement("div");source.className="paragraph-text";
+  source.textContent="فقرة "+(item.index+1)+": "+item.text;card.appendChild(source);
+  const detail=document.createElement("p");detail.className="paragraph-meta";
+  detail.textContent=item.reason+" — الدور الدلالي: "+item.semantic_role+" — الدليل: "+(item.evidence||[]).join("، ");
+  card.appendChild(detail);panel.appendChild(card);
+ });
+ const tableTitle=document.createElement("h3");tableTitle.textContent="اقتراحات تنسيق الجداول";panel.appendChild(tableTitle);
+ (plan.table_decisions||[]).forEach(item=>{
+  const card=document.createElement("div");card.className="paragraph-card";
+  const detail=document.createElement("p");detail.className="paragraph-meta";
+  detail.textContent="جدول "+(item.table_index+1)+": "+item.reason+" — "+item.row_count+" صفوف × "+item.column_count+" أعمدة";
+  card.appendChild(detail);panel.appendChild(card);
+ });
  (plan.decisions||[]).forEach(item=>{
   const card=document.createElement("div");card.className="paragraph-card";
   const source=document.createElement("div");source.className="paragraph-text";
@@ -218,7 +234,7 @@ function renderFormattingPlan(out,analysis){
   card.appendChild(detail);panel.appendChild(card);
  });
  const note=document.createElement("p");note.className="muted";
- note.textContent="الخطة لا تعيد كتابة النص. الفقرات غير المؤكدة تبقى على النمط الأساسي، والتعبيرات المجازية لا تُبرز تلقائيًا. هذه توصيات قابلة للمراجعة وليست تطبيقًا نهائيًا للتنسيق.";
+ note.textContent="الخطة لا تعيد كتابة النص أو ترتيب الفقرات أو إعادة بناء الجداول. الاقتراحات الدلالية والجداول تحتاج اعتمادًا قبل التطبيق؛ الفقرات غير المؤكدة تبقى على النمط الأساسي.";
  panel.appendChild(note);out.appendChild(panel);
 }
 
