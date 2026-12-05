@@ -9,23 +9,23 @@ from __future__ import annotations
 import re
 from typing import Iterable
 
-_DIACRITICS = re.compile(r"[\\u064b-\\u065f\\u0670\\u0640]")
+_DIACRITICS = re.compile(r"[\u064b-\u065f\u0670\u0640]")
 _TRANSLATE = str.maketrans({"أ":"ا", "إ":"ا", "آ":"ا", "ى":"ي", "ؤ":"و", "ئ":"ي"})
 
 def normalize_arabic(text: str) -> str:
     value = _DIACRITICS.sub("", str(text or "").casefold()).translate(_TRANSLATE)
-    return re.sub(r"\\s+", " ", value).strip()
+    return re.sub(r"\s+", " ", value).strip()
 
 def split_sentences(text: str) -> list[str]:
-    return [x.strip() for x in re.split(r"(?<=[.!؟؛])\\s+|\\n+", str(text or "")) if x.strip()]
+    return [x.strip() for x in re.split(r"(?<=[.!؟؛])\s+|\n+", str(text or "")) if x.strip()]
 
 # Explicit comparison constructions: the marker itself is observable evidence.
 _SIMILE_PATTERNS = (
-    (re.compile(r"\\bكأن(?:ه|ها|هم|هن|ني|نا)?\\b"), "كأن"),
-    (re.compile(r"\\bكأنما\\b"), "كأنما"),
-    (re.compile(r"\\bكما لو\\b"), "كما لو"),
-    (re.compile(r"\\b(?:يشبه|تشبه|يشبهه|تشبهها)\\b"), "يشبه"),
-    (re.compile(r"\\b(?:مثل|كمثل)\\b"), "مثل"),
+    (re.compile(r"\bكأن(?:ه|ها|هم|هن|ني|نا)?\b"), "كأن"),
+    (re.compile(r"\bكأنما\b"), "كأنما"),
+    (re.compile(r"\bكما لو\b"), "كما لو"),
+    (re.compile(r"\b(?:يشبه|تشبه|يشبهه|تشبهها)\b"), "يشبه"),
+    (re.compile(r"\b(?:مثل|كمثل)\b"), "مثل"),
 )
 
 # Common Arabic idioms; phrase matches are stronger than isolated keywords.
@@ -38,14 +38,14 @@ _IDIOMS = (
 # Conventional metaphorical patterns. These remain candidates because context
 # can make some phrases literal (e.g. بحر حقيقي أو باب مفتوح).
 _METAPHOR_PATTERNS = (
-    (re.compile(r"\\b(?:بحر|نهر|سيل|فيض)\\s+(?:من\\s+)?(?:العلم|المعرفة|الكرم|المشاعر|الأفكار|الدموع)"), "صورة قائمة على الامتداد أو الكثرة"),
-    (re.compile(r"\\b(?:قلبه|قلبها|قلوبهم)\\s+(?:حجر|صخر|ذهب)"), "إسناد صفة مادية للقلب"),
-    (re.compile(r"\\b(?:ابتسم|يبتسم|ابتسمت)\\s+(?:الصباح|الفجر|الدنيا|السماء)"), "إسناد فعل إنساني لغير الإنسان"),
-    (re.compile(r"\\b(?:بكى|تبكي|بكت)\\s+(?:الليل|السماء|الأرض)"), "إسناد فعل إنساني لغير الإنسان"),
-    (re.compile(r"\\b(?:انفجر|ينفجر|انفجرت)\\s+(?:غضبا|ضحكا|بكاء)"), "تعبير تصويري عن شدة الانفعال"),
-    (re.compile(r"\\b(?:غرق|يغرق|غرقت)\\s+في\\s+(?:التفكير|الحزن|الهموم|الذكريات|التفاصيل)"), "تصوير الاستغراق بصورة الغرق"),
-    (re.compile(r"\\b(?:أضاء|ينير|أنار)\\s+(?:عقله|فكره|طريقه|دربه)"), "تصوير الفهم أو الهداية بالإضاءة"),
-    (re.compile(r"\\b(?:مد|يمد|نسج|يبني)\\s+(?:جسورا|جسور)"), "صورة مجازية للعلاقات أو التواصل"),
+    (re.compile(r"\b(?:بحر|نهر|سيل|فيض)\s+(?:من\s+)?(?:العلم|المعرفة|الكرم|المشاعر|الأفكار|الدموع)"), "صورة قائمة على الامتداد أو الكثرة"),
+    (re.compile(r"\b(?:قلبه|قلبها|قلوبهم)\s+(?:حجر|صخر|ذهب)"), "إسناد صفة مادية للقلب"),
+    (re.compile(r"\b(?:ابتسم|يبتسم|ابتسمت)\s+(?:الصباح|الفجر|الدنيا|السماء)"), "إسناد فعل إنساني لغير الإنسان"),
+    (re.compile(r"\b(?:بكى|تبكي|بكت)\s+(?:الليل|السماء|الأرض)"), "إسناد فعل إنساني لغير الإنسان"),
+    (re.compile(r"\b(?:انفجر|ينفجر|انفجرت)\s+(?:غضبا|ضحكا|بكاء)"), "تعبير تصويري عن شدة الانفعال"),
+    (re.compile(r"\b(?:غرق|يغرق|غرقت)\s+في\s+(?:التفكير|الحزن|الهموم|الذكريات|التفاصيل)"), "تصوير الاستغراق بصورة الغرق"),
+    (re.compile(r"\b(?:أضاء|ينير|أنار)\s+(?:عقله|فكره|طريقه|دربه)"), "تصوير الفهم أو الهداية بالإضاءة"),
+    (re.compile(r"\b(?:مد|يمد|نسج|يبني)\s+(?:جسورا|جسور)"), "صورة مجازية للعلاقات أو التواصل"),
 )
 
 def _sentence_signals(sentence: str) -> list[dict]:
