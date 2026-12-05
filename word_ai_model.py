@@ -93,6 +93,20 @@ class WordAIModel:
             min_confidence=min_confidence,
         )
 
+    def create_docx_training_review(self, source: str | Path, output: str | Path, *, min_confidence: float = 0.88) -> dict[str, Any]:
+        """Create a local human-review file from a real DOCX document."""
+        from training_library.docx_teacher_workflow import create_review
+        return create_review(source, output, min_confidence=min_confidence)
+
+    def approve_docx_training_review(self, source: str | Path, review_file: str | Path,
+                                     approved_ids: Iterable[str], *,
+                                     feedback_path: str | Path | None = None) -> dict[str, Any]:
+        """Save only explicitly approved proposals from the current DOCX."""
+        from training_library.docx_teacher_workflow import approve_review
+        return approve_review(
+            source, review_file, list(approved_ids), feedback_path=feedback_path
+        )
+
     def remember(self, *, kind: str, accepted: bool, profile_name: str | None = None,
                  role: str | None = None, text: str = "", previous: str = "",
                  following: str = "", corrections=None, style_snapshot=None) -> dict[str, Any]:
