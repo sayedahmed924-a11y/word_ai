@@ -1107,4 +1107,25 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     stats["warnings"].append(
         "قد لا تحتفظ python-docx بكل خصائص Word المتقدمة مثل SmartArt والماكرو وبعض الأشكال والحقول."
     )
+    # Auditable end-to-end report built only from measured pipeline outputs.
+    quality = stats.get("quality_report") or {}
+    stats["intelligence_report"] = {
+        "engine": "word_ai_specialist_orchestrator_v1",
+        "specialization": "تنسيق ملفات Word فقط",
+        "offline": True,
+        "stages": [
+            {"id": "understand", "label": "فهم نوع المستند ومحتواه", "status": "completed" if stats.get("document_intelligence") else "partial", "result": stats.get("document_type", "غير محدد")},
+            {"id": "structure", "label": "تحليل بنية الفقرات والجداول", "status": "completed" if stats.get("structure_understanding") else "partial", "paragraphs": len(doc.paragraphs), "tables": len(doc.tables)},
+            {"id": "select_style", "label": "اختيار القالب والتفضيلات", "status": "completed", "profile": profile.get("label"), "recommendation": stats.get("style_recommendation")},
+            {"id": "format", "label": "تطبيق التنسيق", "status": "completed", "headings": stats.get("headings", 0), "list_items": stats.get("list_items", 0)},
+            {"id": "repair", "label": "إصلاح عيوب التنسيق القابلة للقياس", "status": "completed", "actions": (stats.get("auto_repair_report") or {}).get("actions", [])},
+            {"id": "evaluate", "label": "تقييم جودة النتيجة", "status": "completed" if quality else "partial", "score": quality.get("score"), "label_result": quality.get("label"), "recommendations": quality.get("recommendations", [])},
+            {"id": "integrity", "label": "التحقق من الحفاظ على المحتوى", "status": "passed" if stats.get("content_verified") else "needs_review"},
+        ],
+        "quality_score": quality.get("score"),
+        "content_verified": bool(stats.get("content_verified")),
+        "requires_human_review": (not bool(stats.get("content_verified"))) or bool(stats.get("warnings")) or int(quality.get("score", 0) or 0) < 75,
+        "learning": {"style_feedback_profile": feedback_profile_key, "learned_preferences_applied": preference_report, "semantic_feedback_available": bool(semantic_feedback)},
+        "honest_capability_note": "نظام متخصص هجين للتحليل والتنسيق والتعلم من الأمثلة والتصحيحات؛ ليس نموذجًا توليديًا عامًا ولا يدّعي فهمًا بشريًا كاملًا.",
+    }
     return stats
