@@ -38,6 +38,16 @@ def save_upload(file, allowed):
     file.save(name)
     return Path(name)
 
+@app.get("/api/structure/learning")
+def structure_learning_api():
+    """Return aggregate local correction-learning statistics only."""
+    try:
+        from structure_understanding import get_role_learning_summary
+        return jsonify({"ok": True, "learning": get_role_learning_summary()})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
 @app.post("/api/structure/preview")
 def structure_preview_api():
     """Analyze paragraph roles in a DOCX locally for user review."""
