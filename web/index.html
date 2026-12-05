@@ -58,7 +58,18 @@ footer{text-align:center;padding:10px;color:var(--muted);font-size:12px}
 </section>
 
 <section class="card">
-<h2>2. تحسين اختياري من نماذجك (ليس مطلوبًا للتشغيل)</h2>
+<h2>2. إنشاء خطاب رسمي جديد</h2>
+<label for="officialLetterTitle">عنوان المستند (اختياري)</label>
+<input id="officialLetterTitle" type="text" value="خطاب رسمي" maxlength="200">
+<label for="officialLetterText">اكتب الخطاب أو الصق النص هنا</label>
+<textarea id="officialLetterText" rows="15" placeholder="الصق نص الخطاب العربي هنا كما تريد ظهوره في ملف Word..." style="width:100%;min-height:260px;resize:vertical;direction:rtl;text-align:right;font:14px/1.8 Tahoma,Arial;padding:12px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink)"></textarea>
+<p class="muted">ينشئ Word AI ملف DOCX باتجاه من اليمين إلى اليسار، مع تمييز الترويسة وجهة المخاطبة والتحية والمرفقات والتوقيعات. لا يعيد كتابة النص أو يضيف بيانات غير موجودة.</p>
+<div class="actions"><button id="createOfficialLetterBtn" type="button">إنشاء ملف Word للخطاب</button></div>
+<div id="officialLetterResult" class="result" aria-live="polite"></div>
+</section>
+
+<section class="card">
+<h2>3. تحسين اختياري من نماذجك (ليس مطلوبًا للتشغيل)</h2>
 <label for="examples">يمكنك إضافة نماذجك لاحقًا لتخصيص المظهر — المحرك يعمل دونها</label>
 <input id="examples" type="file" accept=".docx,.html,.htm" multiple>
 <div class="grid">
@@ -71,7 +82,7 @@ footer{text-align:center;padding:10px;color:var(--muted);font-size:12px}
 </section>
 
 <section class="card">
-<h2>3. مراجعة فهم المستند وتصحيح التصنيفات</h2>
+<h2>4. مراجعة فهم المستند وتصحيح التصنيفات</h2>
 <label for="reviewDoc">اختر ملف Word لتحليل بنية فقراته</label>
 <input id="reviewDoc" type="file" accept=".docx">
 <p class="muted">يعرض النظام التصنيف المقترح لكل فقرة: عنوان رئيسي، عنوان فرعي، فقرة، قائمة، تسمية أو اقتباس. راجع النتيجة وعدّل التصنيف عند الحاجة ثم احفظ التصحيح ليتعلم منه المحرك محليًا.</p>
@@ -80,7 +91,7 @@ footer{text-align:center;padding:10px;color:var(--muted);font-size:12px}
 </section>
 
 <section class="card">
-<h2>4. فهم المستندات الرسمية</h2>
+<h2>5. فهم المستندات الرسمية</h2>
 <label for="formalDoc">اختر ملف Word رسميًا</label>
 <input id="formalDoc" type="file" accept=".docx">
 <p class="muted">يصنف البرنامج نوع المستند ووظيفة كل فقرة، ويعرض الثقة والأدلة. التصنيف اقتراح للمراجعة ولا يغيّر الملف.</p>
@@ -92,6 +103,23 @@ footer{text-align:center;padding:10px;color:var(--muted);font-size:12px}
 </main>
 <script>
 "use strict";
+async function createOfficialLetter(){
+ const button=$("createOfficialLetterBtn"),out=$("officialLetterResult");
+ button.disabled=true;showMessage(out,"جارٍ إنشاء ملف Word للخطاب...");
+ try{
+  const text=$("officialLetterText").value;
+  if(!text.trim())throw Error("الصق نص الخطاب أو اكتبه أولًا.");
+  const data=await apiJson("/api/official-letter/create",{method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({text,title:$("officialLetterTitle").value.trim()||"خطاب رسمي"})});
+  out.replaceChildren();
+  const success=document.createElement("div");success.className="status good";
+  success.textContent="تم إنشاء ملف Word بنجاح. عدد الفقرات: "+data.report.paragraphs+" — النص محفوظ دون إعادة صياغة.";
+  out.appendChild(success);
+  const links=document.createElement("p");links.className="actions";
+  addDownload(links,data.download,"تحميل خطاب Word");out.appendChild(links);
+ }catch(error){showMessage(out,"تعذر إنشاء الخطاب: "+error.message,"bad")}
+ finally{button.disabled=false}
+}
 const roleNames={title:"عنوان رئيسي",heading:"عنوان فرعي",paragraph:"فقرة",bullet_item:"قائمة منقطة",numbered_item:"قائمة مرقمة",list_item:"عنصر قائمة",implicit_list_item:"عنصر قائمة مستنتج",table_candidate:"حقل مرشح لجدول",table_row_candidate:"صف مرشح لجدول",caption:"تسمية شكل أو جدول",quote:"اقتباس"};
 const engineNames={ready_without_user_training:"جاهز دون تدريب منك",pretrained_arabic_profiles:"القوالب العربية المسبقة",offline:"وضع التشغيل المحلي",rule_formatter:"محرك التنسيق الأساسي",html_docx_style_learning:"التعلم من Word وHTML",neural_style_learning:"التعلم العصبي للتنسيق",semantic_classifier:"مصنف الأنواع الدلالية",feedback_memory:"ذاكرة التصحيحات",paragraph_onnx_model_file:"ملف نموذج ONNX للفقرات",paragraph_onnx_runtime:"تشغيل نموذج ONNX العربي فعليًا",style_recommender:"اقتراح الأنماط",quality_assessment:"تقييم الجودة",automatic_format_repair:"إصلاح التنسيق",optional_llm:"نموذج لغوي اختياري",contextual_arabic_model_files:"ملفات النموذج السياقي العربي",contextual_arabic_dependencies:"متطلبات تشغيل النموذج السياقي العربي"};
 const $=id=>document.getElementById(id);
@@ -303,7 +331,7 @@ async function analyzeFormalDocument(){
  finally{button.disabled=false}
 }
 \nasync function analyzeStructure(){const button=$("analyzeBtn"),out=$("structureResult");button.disabled=true;showMessage(out,"جارٍ تحليل الفقرات وفهم سياقها...");try{const file=selectedFile("reviewDoc",["docx"]);const form=new FormData();form.append("document",file);const data=await apiJson("/api/structure/preview",{method:"POST",body:form});const semanticData=await apiJson("/api/article/analyze",{method:"POST",body:form});out.replaceChildren();renderArticleSemantics(out,semanticData.analysis);renderIdeaMap(out,semanticData.analysis);renderFigurativeAnalysis(out,semanticData.analysis);renderFormattingPlan(out,semanticData.analysis);const learning=await apiJson("/api/structure/learning");const intro=document.createElement("div");intro.className="status";intro.textContent="عدد الفقرات: "+data.paragraphs.length+" — التصحيحات التي استفاد منها التحليل: "+data.learned_corrections_applied+" — أمثلة التصحيح المحفوظة محليًا: "+learning.learning.examples;out.appendChild(intro);data.paragraphs.forEach((item,index)=>{const card=document.createElement("div");card.className="paragraph-card";const text=document.createElement("div");text.className="paragraph-text";text.textContent=item.text;card.appendChild(text);const meta=document.createElement("div");meta.className="paragraph-meta";meta.textContent="التصنيف الحالي: "+(roleNames[item.role]||item.role)+" — الثقة: "+Math.round((item.confidence||0)*100)+"% — "+(item.reason||"");card.appendChild(meta);const ling=item.linguistic_analysis||{},grammar=ling.grammar_signals||{};const functions=(ling.discourse_functions||[]).map(x=>x.function).filter(Boolean);const linguistic=document.createElement("div");linguistic.className="paragraph-meta";linguistic.textContent="التحليل اللغوي: نوع الجملة "+(ling.sentence_type||"غير محدد")+" — مؤشرات الدلالة: "+(functions.join("، ")||"لا توجد")+" — الكلمات: "+(grammar.word_count||0);card.appendChild(linguistic);const select=document.createElement("select");select.setAttribute("aria-label","التصنيف الصحيح للفقرة "+(index+1));Object.entries(roleNames).forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;select.appendChild(option)});select.value=item.role;card.appendChild(select);const save=document.createElement("button");save.type="button";save.textContent="حفظ التصحيح والتعلم";save.onclick=async()=>{save.disabled=true;try{const previous=index>0?data.paragraphs[index-1].text:"";const following=index+1<data.paragraphs.length?data.paragraphs[index+1].text:"";const result=await apiJson("/api/structure/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:item.text,role:select.value,previous,following})});meta.textContent=(result.result.replaced_existing?"تم تحديث التصحيح السابق":"تم حفظ تصحيح جديد")+". أمثلة التعلم المحلية: "+result.result.examples+". سيُستخدم في التحليل القادم.";save.textContent="تم الحفظ ✓"}catch(error){meta.textContent="تعذر حفظ التصحيح: "+error.message;save.disabled=false}};card.appendChild(save);out.appendChild(card)})}catch(error){showMessage(out,"تعذر تحليل المستند: "+error.message,"bad")}finally{button.disabled=false}}
-$("refreshStatus").addEventListener("click",checkStatus);$("formatBtn").addEventListener("click",formatDoc);$("trainBtn").addEventListener("click",trainStyle);$("analyzeBtn").addEventListener("click",analyzeStructure);$("formalAnalyzeBtn").addEventListener("click",analyzeFormalDocument);checkStatus();
+$("createOfficialLetterBtn").addEventListener("click",createOfficialLetter);$("refreshStatus").addEventListener("click",checkStatus);$("formatBtn").addEventListener("click",formatDoc);$("trainBtn").addEventListener("click",trainStyle);$("analyzeBtn").addEventListener("click",analyzeStructure);$("formalAnalyzeBtn").addEventListener("click",analyzeFormalDocument);checkStatus();
 </script>
 </body>
 </html>
