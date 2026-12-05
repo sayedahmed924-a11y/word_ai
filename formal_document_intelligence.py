@@ -94,6 +94,10 @@ def _document_type(text: str) -> tuple[str, float, list[str]]:
     }
     ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
     positive = [(key, score) for key, score in ranked if score]
+    # "official_letter" is a broad fallback; it must not turn a specific
+    # transfer/status/decision document into a mixed bundle by itself.
+    if any(key != "official_letter" for key, _ in positive):
+        positive = [(key, score) for key, score in positive if key != "official_letter"]
     if not positive:
         return "unknown", 0.30, []
     top_key, top_score = positive[0]
