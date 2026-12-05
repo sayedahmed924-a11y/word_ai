@@ -98,6 +98,35 @@ def structure_feedback_api():
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
 
+@app.get("/api/format/learning")
+def format_learning_api():
+    """Return aggregate learned style preferences without document data."""
+    try:
+        from feedback_learning import get_dimension_learning_summary
+        return jsonify({"ok": True, "learning": get_dimension_learning_summary()})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.post("/api/format/feedback")
+def format_feedback_api():
+    """Save an explicit approval or targeted visual correction."""
+    try:
+        payload = request.get_json(silent=True) or {}
+        from feedback_learning import record_format_feedback
+        result = record_format_feedback(
+            profile_name=payload.get("profile_name", "auto"),
+            accepted=payload.get("accepted"),
+            rating=payload.get("rating"),
+            corrections=payload.get("corrections", []),
+            style_snapshot=payload.get("style_snapshot", {}),
+        )
+        return jsonify({"ok": True, "learning": result["dimension_learning"],
+                        "profile_feedback": result})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
 @app.post("/api/format")
 def format_api():
     try:
