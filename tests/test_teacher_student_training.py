@@ -11,7 +11,7 @@ from teacher_student_training import (
 class TeacherStudentTrainingTests(unittest.TestCase):
     def test_teacher_proposes_only_agreed_high_confidence_roles(self):
         text = [
-            "مقدمة",
+            "الفصل الأول",
             "يهدف هذا التقرير إلى توضيح الإجراءات والنتائج التي تم التوصل إليها خلال العمل.",
         ]
         report = propose_teacher_labels(text)
@@ -25,7 +25,7 @@ class TeacherStudentTrainingTests(unittest.TestCase):
 
     def test_no_feedback_is_saved_until_explicit_approval(self):
         text = [
-            "مقدمة",
+            "الفصل الأول",
             "يهدف هذا التقرير إلى توضيح الإجراءات والنتائج التي تم التوصل إليها خلال العمل.",
         ]
         report = propose_teacher_labels(text)
