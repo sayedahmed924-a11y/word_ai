@@ -56,5 +56,8 @@ jobs:
           status = client.get("/api/status")
           assert status.status_code == 200
           assert status.get_json()["ok"] is True
-          print("HTML page and local status API passed.")
+          learning = client.get("/api/structure/learning")
+          assert learning.status_code == 200
+          assert learning.get_json()["learning"]["enabled"] is True
+          print("HTML page, local status API and correction-learning API passed.")
           PY
