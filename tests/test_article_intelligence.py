@@ -179,3 +179,30 @@ class ArabicArticleIntelligenceTests(unittest.TestCase):
         ]})
         self.assertEqual(plan["table_decisions"][0]["decision"], "apply_table_header_style")
         self.assertTrue(plan["policy"]["tables_are_never_restructured_automatically"])
+
+    def test_document_structure_groups_sections_and_flags_uncertainty(self):
+        result = analyze_article_paragraphs([
+            "أثر التكنولوجيا في التعليم", "مقدمة",
+            "تتناول هذه الدراسة أثر التكنولوجيا في العملية التعليمية.", "الأدلة",
+            "تشير البيانات إلى تحسن مستوى التفاعل لدى الطلاب.", "النتائج",
+            "توصلت الدراسة إلى تحسن المشاركة.", "التوصيات",
+            "ينبغي تدريب المعلمين على الأدوات الرقمية.", "الخاتمة",
+            "وفي الختام، تؤكد النتائج أهمية الاستخدام الواعي."
+        ])
+        structure = result["document_structure"]
+        self.assertEqual(structure["analyzer"], "arabic_document_structure_v1")
+        roles = [item["section_role"] for item in structure["paragraph_roles"]]
+        for expected in ("introduction","evidence","results","recommendations","conclusion"):
+            self.assertIn(expected, roles)
+        self.assertTrue(structure["sections"])
+        self.assertFalse(structure["integrity"]["text_rewritten"])
+
+    def test_document_structure_does_not_invent_missing_sections(self):
+        from document_structure import analyze_document_structure
+        structure = analyze_document_structure([
+            {"index":0,"text":"عنوان","role":"title"},
+            {"index":1,"text":"فقرة شرح طويلة توضح موضوع المستند.","role":"body"},
+        ])
+        self.assertNotIn("conclusion", [item["role"] for item in structure["sections"]])
+        self.assertTrue(structure["sequence_warnings"])
+        self.assertTrue(all(item["requires_review"] for item in structure["paragraph_roles"] if item["section_role"]=="development"))
