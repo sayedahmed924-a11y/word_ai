@@ -15,6 +15,8 @@ class ContextualModelIntegrationTests(unittest.TestCase):
             "وتوضح الفقرة التالية بعض النتائج والتوصيات.",
         ])
         self.assertIn("contextual_model_analysis", result)
+        self.assertIn("idea_analysis", result)
+        self.assertIn(result["idea_analysis"]["status"], {"ready", "empty"})
         self.assertIn(result["contextual_model_analysis"]["status"],
                       {"model_not_installed", "ready", "unavailable", "insufficient_text"})
 
