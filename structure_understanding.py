@@ -11,6 +11,7 @@ import os
 import tempfile
 from pathlib import Path
 from collections import Counter
+from datetime import datetime, timezone
 from arabic_linguistics import analyze_arabic_sentence
 
 ARABIC_ORDINALS = (
@@ -129,13 +130,10 @@ def record_role_correction(text, role, feedback_path=None, previous="", followin
                 and existing.get("previous_features", []) == previous_features
                 and existing.get("following_features", []) == following_features):
             existing["role"] = role
-            existing["updated_at_utc"] = __import__("datetime").datetime.now(
-                __import__("datetime").timezone.utc
-            ).isoformat()
+            existing["updated_at_utc"] = datetime.now(timezone.utc).isoformat()
             replaced = True
             break
     if not replaced:
-        from datetime import datetime, timezone
         examples.append({
             "features": features,
             "previous_features": previous_features,
