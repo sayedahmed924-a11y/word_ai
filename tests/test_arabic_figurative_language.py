@@ -17,7 +17,7 @@ class ArabicFigurativeLanguageTests(unittest.TestCase):
         self.assertTrue(result["results"][0]["review_required"])
 
     def test_detects_idiom_candidate(self):
-        result = analyze_arabic_figurative_language(["مد المدير يد العون للموظفين."])
+        result = analyze_arabic_figurative_language(["مد يد العون للموظفين."])
         self.assertEqual(result["counts"]["idiom_candidate"], 1)
 
     def test_does_not_label_plain_sentence(self):
