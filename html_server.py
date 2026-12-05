@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 import tempfile
+import uuid
 from pathlib import Path
 from flask import Flask, jsonify, request, send_file, send_from_directory
 from hybrid_engine import engine_status, format_document, train_from_examples
@@ -96,6 +97,22 @@ def formal_document_analyze_api():
         return jsonify({"ok": True, "analysis": report})
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
+
+@app.post("/api/official-letter/create")
+def official_letter_create_api():
+    """Create an editable Arabic official-letter DOCX from pasted text."""
+    try:
+        payload = request.get_json(silent=True) or {}
+        from official_letter_generator import create_official_letter
+        text = payload.get("text", "")
+        title = payload.get("title") or "خطاب رسمي"
+        output = OUTPUTS / ("official_letter_" + uuid.uuid4().hex[:12] + ".docx")
+        report = create_official_letter(text, output, title=title)
+        return jsonify({"ok": True, "report": report,
+                        "download": "/api/download/" + output.name})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
 
 @app.post("/api/article/analyze")
 def article_analyze_api():
