@@ -121,6 +121,8 @@ def analyze_article_paragraphs(paragraphs: Iterable[str]) -> dict:
             **item,
             "style": _style(item["role"]),
         })
+    from arabic_content_understanding import analyze_arabic_content
+    content_understanding = analyze_arabic_content(texts)
     from article_semantics import analyze_article_context
     from arabic_word_sense import analyze_word_senses
     from arabic_reference_resolution import analyze_arabic_references
@@ -165,6 +167,7 @@ def analyze_article_paragraphs(paragraphs: Iterable[str]) -> dict:
         "role_counts":dict(counts),
         "paragraphs":results,
         "context_analysis":context_analysis,
+        "content_understanding":content_understanding,
         "word_sense_analysis":word_sense_analysis,
         "reference_analysis":reference_analysis,
         "contextual_model_analysis":contextual_model_analysis,
