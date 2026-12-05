@@ -99,12 +99,19 @@ def _hashed_features(text):
     return sorted(features)[:160]
 
 def record_role_correction(text, role, feedback_path=None, previous="", following=""):
-    """Store a corrected role and neighbouring context as hashes only."""
+    """Store a corrected role and neighbouring context as hashes only.
+
+    Re-correcting the same text in the same context replaces the older label,
+    so the user's latest explicit decision wins instead of accumulating
+    contradictory examples.
+    """
     if role not in ROLE_LABELS or role == "blank":
         raise ValueError("نوع الفقرة غير مدعوم.")
     features = _hashed_features(text)
     if not features:
         raise ValueError("لا يمكن التعلم من فقرة فارغة.")
+    previous_features = _hashed_features(previous)
+    following_features = _hashed_features(following)
     target = Path(feedback_path) if feedback_path else default_role_feedback_path()
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -112,13 +119,31 @@ def record_role_correction(text, role, feedback_path=None, previous="", followin
     except (OSError, ValueError, TypeError):
         data = {"version":1,"examples":[]}
     examples = data.get("examples", [])
-    examples.append({
-        "features": features,
-        "previous_features": _hashed_features(previous),
-        "following_features": _hashed_features(following),
-        "role": role,
-    })
-    data = {"version":1, "examples":examples[-500:]}
+    if not isinstance(examples, list):
+        examples = []
+    # Replace an exact text+context example rather than keeping conflicting labels.
+    replaced = False
+    for existing in reversed(examples):
+        if (isinstance(existing, dict)
+                and existing.get("features") == features
+                and existing.get("previous_features", []) == previous_features
+                and existing.get("following_features", []) == following_features):
+            existing["role"] = role
+            existing["updated_at_utc"] = __import__("datetime").datetime.now(
+                __import__("datetime").timezone.utc
+            ).isoformat()
+            replaced = True
+            break
+    if not replaced:
+        from datetime import datetime, timezone
+        examples.append({
+            "features": features,
+            "previous_features": previous_features,
+            "following_features": following_features,
+            "role": role,
+            "created_at_utc": datetime.now(timezone.utc).isoformat(),
+        })
+    data = {"version":2, "examples":examples[-500:]}
     fd, temporary = tempfile.mkstemp(prefix=target.name+".", suffix=".tmp", dir=str(target.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
@@ -133,6 +158,7 @@ def record_role_correction(text, role, feedback_path=None, previous="", followin
             pass
         raise
     return {"saved":True, "examples":len(data["examples"]),
+            "replaced_existing":replaced,
             "privacy":"يُحفظ تمثيل رقمي للكلمات دون النص الأصلي"}
 
 def _jaccard(left, right):
@@ -168,7 +194,7 @@ def _learned_role(text, examples, previous="", following=""):
         else:
             score = target_score
             accepted = score >= 0.24
-        if accepted and (best is None or score > best[0]):
+        if accepted and (best is None or score >= best[0]):
             best = (score, example["role"], target_score, has_context)
     if best:
         score, role, target_score, has_context = best
