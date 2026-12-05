@@ -18,7 +18,8 @@ FILES = ("model_qint8_avx512_vnni.onnx", "tokenizer.json", "config.json")
 def download(name: str, base_url: str = BASE) -> None:
     url = base_url + name
     destination = ROOT / ("model.onnx" if name.endswith(".onnx") else name)
-    if destination.exists() and destination.stat().st_size > 1024:
+    minimum_size = 1_000_000 if name.endswith(".onnx") else (1024 if name.endswith(".json") and name != "config.json" else 16)
+    if destination.exists() and destination.stat().st_size >= minimum_size:
         print(f"Already present: {destination.name}")
         return
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -33,7 +34,7 @@ def download(name: str, base_url: str = BASE) -> None:
                 break
             output.write(chunk)
             digest.update(chunk)
-    if temporary.stat().st_size < 1024:
+    if temporary.stat().st_size < minimum_size:
         temporary.unlink(missing_ok=True)
         raise RuntimeError(f"Downloaded file is unexpectedly small: {name}")
     temporary.replace(destination)
