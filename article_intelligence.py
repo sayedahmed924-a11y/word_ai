@@ -101,7 +101,7 @@ def _classify(text: str, index: int, nonempty_index: int, total: int,
         return {"role":"metadata", "confidence":0.76, "reason":"بيانات قصيرة تتضمن أرقامًا"}
     return {"role":"paragraph", "confidence":0.62, "reason":"تصنيف محافظ؛ لا توجد إشارة كافية"}
 
-def analyze_article_paragraphs(paragraphs: Iterable[str]) -> dict:
+def analyze_article_paragraphs(paragraphs: Iterable[str], tables: Iterable[list[list[str]]] | None = None) -> dict:
     """Analyze paragraph roles and article hierarchy without changing any text."""
     texts = [str(p or "") for p in paragraphs]
     nonempty_positions = [i for i, value in enumerate(texts) if value.strip()]
@@ -142,6 +142,9 @@ def analyze_article_paragraphs(paragraphs: Iterable[str]) -> dict:
     figurative_analysis = analyze_arabic_figurative_language(texts)
     from formatting_decisions import build_formatting_plan
     formatting_plan = build_formatting_plan({"paragraphs": results, "figurative_analysis": figurative_analysis})
+    from arabic_semantic_map import build_semantic_map
+    semantic_map = build_semantic_map(texts, content_understanding, context_analysis,
+        word_sense_analysis, reference_analysis, discourse_flow, tables)
     counts = Counter(item["role"] for item in results)
     meaningful = [item for item in results if item["role"] not in {"blank", "metadata"}]
     low_confidence = [item["index"] for item in meaningful if item["confidence"] < 0.70]
@@ -174,6 +177,7 @@ def analyze_article_paragraphs(paragraphs: Iterable[str]) -> dict:
         "content_understanding":content_understanding,
         "syntax_analysis":syntax_analysis,
         "discourse_flow":discourse_flow,
+        "semantic_map":semantic_map,
         "word_sense_analysis":word_sense_analysis,
         "reference_analysis":reference_analysis,
         "contextual_model_analysis":contextual_model_analysis,
@@ -193,6 +197,7 @@ def analyze_docx(path: str | Path) -> dict:
     """Read paragraph text from a DOCX and return an explainable article analysis."""
     from docx import Document
     document = Document(str(path))
-    result = analyze_article_paragraphs(paragraph.text for paragraph in document.paragraphs)
+    table_data = [[[cell.text for cell in row.cells] for row in table.rows] for table in document.tables]
+    result = analyze_article_paragraphs((paragraph.text for paragraph in document.paragraphs), tables=table_data)
     result["source"] = {"format":"docx", "table_count":len(document.tables)}
     return result
