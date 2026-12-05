@@ -51,9 +51,11 @@ _METAPHOR_PATTERNS = (
 
 def _sentence_signals(sentence: str) -> list[dict]:
     normalized = normalize_arabic(sentence)
+    # Keep hamza here: كأن (simile) must not collapse into كان (past-tense verb).
+    surface = re.sub(r"\\s+", " ", _DIACRITICS.sub("", str(sentence or "").casefold())).strip()
     signals = []
     for pattern, marker in _SIMILE_PATTERNS:
-        match = pattern.search(normalized)
+        match = pattern.search(surface)
         if match:
             signals.append({
                 "type":"simile_candidate", "label":"تشبيه محتمل",
