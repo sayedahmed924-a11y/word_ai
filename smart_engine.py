@@ -923,3 +923,29 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         "قد لا تحتفظ python-docx بكل خصائص Word المتقدمة مثل SmartArt والماكرو وبعض الأشكال والحقول."
     )
     return stats
+
+
+def record_smart_format_feedback(format_result, accepted, rating=None,
+                                 corrections=None, feedback_path=None, rtl=True):
+    """Persist a user's decision for a previously formatted document.
+
+    Pass the result dictionary returned by format_smart_document. Only the
+    allow-listed style snapshot is stored; document text and source paths are
+    deliberately excluded.
+    """
+    if not isinstance(format_result, dict):
+        raise ValueError("نتيجة التنسيق غير صالحة.")
+    profile_name = format_result.get("feedback_profile_key") or format_result.get("style_profile")
+    snapshot = format_result.get("feedback_style_snapshot")
+    if not profile_name or not isinstance(snapshot, dict):
+        raise ValueError("لا تتوفر بيانات أسلوب التنسيق اللازمة للتعلم.")
+    from learning_workflow import record_user_review
+    return record_user_review(
+        profile_name=profile_name,
+        accepted=accepted,
+        profile_snapshot=snapshot,
+        corrections=corrections,
+        rating=rating,
+        feedback_path=feedback_path,
+        rtl=rtl,
+    )
