@@ -176,5 +176,32 @@ class FeedbackLearningTests(unittest.TestCase):
             self.assertEqual(summary["recommendation_adjustment"], 0.0)
 
 
+    def test_learned_preferences_are_isolated_by_document_profile(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "feedback.json"
+            approved = {"colors": {"accent": [12, 70, 110]}}
+            rejected = {"colors": {"accent": [220, 10, 10]}}
+            for _ in range(2):
+                record_format_feedback("report", True, style_snapshot=approved, feedback_path=path)
+            record_format_feedback("report", False, corrections=["colors"],
+                                   style_snapshot=rejected, feedback_path=path)
+            for _ in range(2):
+                record_format_feedback("data", True,
+                                       style_snapshot={"colors": {"accent": [30, 120, 90]}},
+                                       feedback_path=path)
+            report_profile, report_state = apply_learned_style_preferences(
+                {"accent": [0, 0, 0]}, path, profile_name="report"
+            )
+            data_profile, data_state = apply_learned_style_preferences(
+                {"accent": [0, 0, 0]}, path, profile_name="data"
+            )
+            self.assertEqual(report_profile["accent"], [12, 70, 110])
+            self.assertFalse(data_state["applied"])
+            self.assertEqual(data_profile["accent"], [0, 0, 0])
+            self.assertTrue(report_state["applied"])
+            self.assertTrue(get_dimension_learning_summary(path, "report")["colors"]["active"])
+            self.assertFalse(get_dimension_learning_summary(path, "data")["colors"]["active"])
+
+
 if __name__ == "__main__":
     unittest.main()
