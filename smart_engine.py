@@ -642,6 +642,12 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     doc = Document(str(source))
     before = _content_signature(doc)
     kind = _document_type(doc)
+    # Analyze the complete DOCX structure before choosing a visual profile.
+    # This is advisory: ambiguous classifications keep the established fallback.
+    from document_intelligence import analyze_document
+    semantic_analysis = analyze_document(doc, filename=source.name)
+    if not semantic_analysis.get("needs_review", True):
+        kind = semantic_analysis.get("document_type", kind)
     semantic_prediction = None
     tiny_color_selected = False
     if style_profile == "tiny-ai":
@@ -685,7 +691,10 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
                     "كشف بيانات": "data",
                     "مستند مالي": "data",
                     "تقرير إداري": "report",
-                }.get(kind, "official")
+                }.get(kind, {
+                    "minutes": "minutes", "data": "data",
+                    "report": "report", "official": "official",
+                }.get(semantic_analysis.get("recommended_template"), "official"))
         except Exception as exc:
             style_recommendation = {
                 "selected_profile": None, "confidence": 0.0,
@@ -743,6 +752,11 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         "tables": len(doc.tables),
         "list_items": 0,
         "document_type": kind,
+        "document_structure_analysis": semantic_analysis,
+        "structure_confidence": semantic_analysis.get("confidence", 0.0),
+        "structure_needs_review": semantic_analysis.get("needs_review", True),
+        "structure_outline": semantic_analysis.get("structure", {}).get("outline", []),
+        "structure_role_counts": semantic_analysis.get("structure", {}).get("role_counts", {}),
         "semantic_prediction": semantic_prediction,
         "style_profile": profile["label"],
         "tiny_color_profile_id": profile.get("tiny_color_profile_id"),
@@ -776,8 +790,10 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
             pass
 
     nonempty_index = 0
-    for paragraph in doc.paragraphs:
+    for paragraph_index, paragraph in enumerate(doc.paragraphs):
         text = _clean(paragraph.text)
+        role_items = semantic_analysis.get("paragraph_analysis", [])
+        semantic_role = role_items[paragraph_index].get("role") if paragraph_index < len(role_items) else None
         if rtl:
             _set_rtl(paragraph)
         paragraph.paragraph_format.space_after = Pt(profile["space_after"])
@@ -785,9 +801,11 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         if not text:
             continue
         nonempty_index += 1
-        is_title = nonempty_index == 1 and len(text) <= 100
-        is_heading = _looks_heading(text)
-        is_list = bool(re.match(r"^\s*([•●▪◦\-–]|\d+[.)]|[٠-٩]+[.)])\s+", text))
+        is_title = semantic_role == "title" or (semantic_role is None and nonempty_index == 1 and len(text) <= 100)
+        is_heading = semantic_role in ("heading", "heading_level_1") or (semantic_role is None and _looks_heading(text))
+        is_list = semantic_role in ("bullet_item", "numbered_item", "implicit_list_item") or (
+            semantic_role is None and bool(re.match(r"^\s*([•●▪◦\-–]|\d+[.)]|[٠-٩]+[.)])\s+", text))
+        )
         if is_title:
             paragraph.paragraph_format.space_before = Pt(5)
             paragraph.paragraph_format.space_after = Pt(14)
