@@ -60,5 +60,8 @@ jobs:
           learning = client.get("/api/structure/learning")
           assert learning.status_code == 200
           assert learning.get_json()["learning"]["enabled"] is True
-          print("HTML page, local status API and correction-learning API passed.")
+          style_learning = client.get("/api/format/learning")
+          assert style_learning.status_code == 200
+          assert "tables" in style_learning.get_json()["learning"]
+          print("HTML page, role and visual-format learning APIs passed.")
           PY
