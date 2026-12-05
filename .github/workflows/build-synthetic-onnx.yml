@@ -1,0 +1,65 @@
+name: Build synthetic starter ONNX model
+
+on:
+  push:
+    branches: [feature/arabic-article-intelligence-v1]
+    paths:
+      - "generate_synthetic_training_data.py"
+      - "train_paragraph_onnx.py"
+      - "arabic_paragraph_onnx_runtime.py"
+      - "requirements-onnx-training.txt"
+      - ".github/workflows/build-synthetic-onnx.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install ONNX training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-onnx-training.txt
+      - name: Generate synthetic Arabic starter examples
+        run: |
+          python generate_synthetic_training_data.py --output build/synthetic_paragraph_role_seed.json
+      - name: Train and quantize ONNX model
+        run: |
+          python train_paragraph_onnx.py --feedback build/synthetic_paragraph_role_seed.json --output models/model_quantized.onnx --epochs 180
+      - name: Validate ONNX CPU inference
+        run: |
+          python - <<'PY'
+          from arabic_paragraph_onnx_runtime import ArabicParagraphONNX
+          model = ArabicParagraphONNX("models/model_quantized.onnx")
+          samples = [
+              ("دليل إجراءات شؤون الطلاب", "مقدمة التقرير", "توضح هذه الفقرة الإجراءات المعتمدة."),
+              ("• مراجعة بيانات الطالب", "إجراءات العمل", "يتم حفظ النسخة النهائية."),
+              ("اسم الطالب: أحمد محمد", "بيانات الطالب", "الرقم الجامعي: 12345"),
+          ]
+          for target, previous, following in samples:
+              result = model.predict(target, previous=previous, following=following)
+              assert result["role"] in model.labels, result
+              assert 0.0 <= result["confidence"] <= 1.0, result
+              print(result)
+          print("ONNX CPU inference validation passed.")
+          PY
+      - name: Upload ONNX model and metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: word-ai-synthetic-starter-onnx
+          path: |
+            models/model_quantized.onnx
+            models/model_quantized.labels.json
+            build/synthetic_paragraph_role_seed.json
+          if-no-files-found: error
+          retention-days: 30
