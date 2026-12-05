@@ -21,12 +21,12 @@ def split_sentences(text: str) -> list[str]:
 
 # Explicit comparison constructions: the marker itself is observable evidence.
 _SIMILE_PATTERNS = (
-    (re.compile(r"\bكان(?:ه|ها|هم|هن|ني|نا)?\b"), "كأن"),
-    (re.compile(r"\bكانما\b"), "كأنما"),
+    (re.compile(r"\bكأن(?:ه|ها|هم|هن|ني|نا)?\b"), "كأن"),
+    (re.compile(r"\bكأنما\b"), "كأنما"),
     (re.compile(r"\bكما لو\b"), "كما لو"),
     (re.compile(r"\b(?:يشبه|تشبه|يشبهه|تشبهها)\b"), "يشبه"),
     (re.compile(r"\b(?:مثل|كمثل)\b"), "مثل"),
-    (re.compile(r"\bك(?:الاسد|القمر|النمر|البحر|الجبل|الذهب|النار|السهم|الصقر)\b"), "الكاف التشبيهية"),
+    (re.compile(r"\bك(?:الأسد|القمر|النمر|البحر|الجبل|الذهب|النار|السهم|الصقر)\b"), "الكاف التشبيهية"),
 )
 
 # Common Arabic idioms; phrase matches are stronger than isolated keywords.
@@ -52,7 +52,7 @@ _METAPHOR_PATTERNS = (
 def _sentence_signals(sentence: str) -> list[dict]:
     normalized = normalize_arabic(sentence)
     # Keep hamza here: كأن (simile) must not collapse into كان (past-tense verb).
-    surface = re.sub(r"\\s+", " ", _DIACRITICS.sub("", str(sentence or "").casefold())).strip()
+    surface = re.sub(r"\s+", " ", _DIACRITICS.sub("", str(sentence or "").casefold())).strip()
     signals = []
     for pattern, marker in _SIMILE_PATTERNS:
         match = pattern.search(surface)
