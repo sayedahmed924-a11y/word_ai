@@ -94,6 +94,32 @@ class FeedbackLearningTests(unittest.TestCase):
             self.assertEqual(report["dimensions"], ["colors"])
             self.assertEqual(report["changed_fields"], ["accent", "title_color"])
 
+
+    def test_heading_dimension_learns_title_and_heading_design(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "feedback.json"
+            approved = {"headings": {
+                "title_size": 22, "heading_size": 15,
+                "title_color": [20, 70, 120], "heading_color": [40, 90, 130],
+            }}
+            for _ in range(2):
+                record_format_feedback("heading-style", True,
+                                       style_snapshot=approved, feedback_path=path)
+            record_format_feedback("heading-style", False, corrections=["headings"],
+                                   style_snapshot={"headings": {
+                                       "title_size": 18, "heading_size": 12,
+                                       "title_color": [200, 10, 10],
+                                       "heading_color": [200, 10, 10],
+                                   }}, feedback_path=path)
+            learned, report = apply_learned_style_preferences({
+                "title_size": 18, "heading_size": 12,
+                "title_color": [0, 0, 0], "heading_color": [0, 0, 0],
+            }, path)
+            self.assertEqual(learned["title_size"], 22)
+            self.assertEqual(learned["heading_size"], 15)
+            self.assertEqual(learned["title_color"], [20, 70, 120])
+            self.assertEqual(report["dimensions"], ["headings"])
+
     def test_snapshot_contains_only_allowlisted_visual_fields(self):
         profile = {
             "font_name": "Tahoma", "font_size": 12, "accent": [1, 2, 3],
