@@ -122,12 +122,10 @@ def build_style_snapshot(profile, rtl=False):
     return snapshot
 
 
-def _append_preference(store, category, decision, values):
+def _append_preference(preferences, category, decision, values):
     if not values:
         return
-    item = store.setdefault("preferences", {}).setdefault(
-        category, {"liked": [], "disliked": []}
-    )
+    item = preferences.setdefault(category, {"liked": [], "disliked": []})
     bucket = item.setdefault(decision, [])
     bucket.append(values)
     del bucket[:-MAX_EXAMPLES_PER_DIMENSION]
@@ -144,12 +142,27 @@ def _aggregate_values(values):
 
 
 def _preferences_for_profile(store, profile_name=None):
-    """Return isolated feedback preferences for one document/style profile."""
+    """Return isolated profile preferences, or an aggregate for the UI summary."""
+    legacy = store.get("preferences", {})
+    scoped_all = store.get("preferences_by_profile", {})
     if profile_name:
-        scoped = store.get("preferences_by_profile", {}).get(str(profile_name), {})
+        scoped = scoped_all.get(str(profile_name), {})
         if isinstance(scoped, dict) and scoped:
             return scoped
-    return store.get("preferences", {})
+        return legacy
+    merged = {}
+    sources = [legacy] + [
+        value for value in scoped_all.values() if isinstance(value, dict)
+    ]
+    for source in sources:
+        for category, item in source.items():
+            if not isinstance(item, dict):
+                continue
+            target = merged.setdefault(category, {"liked": [], "disliked": []})
+            for decision in ("liked", "disliked"):
+                target[decision].extend(item.get(decision, []) or [])
+                del target[decision][:-MAX_EXAMPLES_PER_DIMENSION]
+    return merged
 
 
 def get_dimension_learning_summary(feedback_path=None, profile_name=None):
