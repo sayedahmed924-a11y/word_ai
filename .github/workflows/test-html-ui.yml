@@ -18,6 +18,7 @@ on:
       - "idea_analysis.py"
       - "arabic_figurative_language.py"
       - "formatting_decisions.py"
+      - "semantic_format_feedback.py"
       - "download_contextual_model.py"
       - "requirements-contextual.txt"
       - "web/**"
@@ -43,7 +44,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-html.txt
       - name: Compile Python sources
-        run: python -m compileall -q html_server.py hybrid_engine.py smart_engine.py document_intelligence.py structure_understanding.py feedback_learning.py article_intelligence.py article_semantics.py arabic_word_sense.py arabic_reference_resolution.py contextual_semantics.py idea_analysis.py arabic_figurative_language.py formatting_decisions.py download_contextual_model.py
+        run: python -m compileall -q html_server.py hybrid_engine.py smart_engine.py document_intelligence.py structure_understanding.py feedback_learning.py article_intelligence.py article_semantics.py arabic_word_sense.py arabic_reference_resolution.py contextual_semantics.py idea_analysis.py arabic_figurative_language.py formatting_decisions.py semantic_format_feedback.py download_contextual_model.py
       - name: Run unit tests
         run: python -m unittest discover -s tests -p "test_*.py" -v
       - name: Verify HTML interface and local API routes
@@ -63,5 +64,7 @@ jobs:
           style_learning = client.get("/api/format/learning")
           assert style_learning.status_code == 200
           assert "tables" in style_learning.get_json()["learning"]
-          print("HTML page, role and visual-format learning APIs passed.")
+          semantic = client.post("/api/semantic-format/feedback", json={"profile_name":"ci","role":"definition","accepted":True})
+          assert semantic.status_code == 200
+          print("HTML page, role, visual-format and semantic-role learning APIs passed.")
           PY
