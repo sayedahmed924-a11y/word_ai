@@ -134,3 +134,13 @@ class ArabicArticleIntelligenceTests(unittest.TestCase):
             result = analyze_docx(path)
             self.assertEqual(result["semantic_map"]["table_analysis"]["table_count"], 1)
             self.assertEqual(result["semantic_map"]["table_analysis"]["tables"][0]["rows"][1][1], "90")
+
+    def test_semantic_map_finds_repeated_arabic_concepts(self):
+        from arabic_semantic_map import build_semantic_map
+        result = build_semantic_map([
+            "التعليم أساس تقدم المجتمع.",
+            "يساعد التعليم على بناء المجتمع.",
+        ])
+        labels = [item["label"] for item in result["concept_candidates"]]
+        self.assertIn("التعليم", labels)
+        self.assertIn("المجتمع", labels)
