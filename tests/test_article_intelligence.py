@@ -97,3 +97,40 @@ class ArabicArticleIntelligenceTests(unittest.TestCase):
         from arabic_syntax_analysis import analyze_sentence_syntax
         self.assertEqual(analyze_sentence_syntax("")["clause_type"], "unknown")
         self.assertEqual(analyze_sentence_syntax("هل تم اعتماد الطلب؟")["sentence_type"], "question")
+
+    def test_semantic_map_connects_discourse_and_repeated_topics(self):
+        result = analyze_article_paragraphs([
+            "التعليم أساس تقدم المجتمع.",
+            "يساعد التعليم على بناء المجتمع وتطوير المهارات.",
+            "لذلك يزداد تقدم المجتمع."
+        ])
+        semantic = result["semantic_map"]
+        self.assertEqual(semantic["analyzer"], "arabic_semantic_map_v1")
+        self.assertTrue(semantic["nodes"])
+        self.assertTrue(semantic["concept_candidates"])
+        self.assertFalse(semantic["integrity"]["text_rewritten"])
+
+    def test_table_analysis_preserves_cells_and_detects_shape(self):
+        from arabic_semantic_map import analyze_tables
+        rows = [["الاسم", "الدرجة"], ["أحمد", "90"], ["سارة", "95"]]
+        result = analyze_tables([rows])
+        table = result["tables"][0]
+        self.assertEqual(table["row_count"], 3)
+        self.assertEqual(table["column_count"], 2)
+        self.assertTrue(table["header_candidate"])
+        self.assertEqual(table["rows"], rows)
+
+    def test_docx_analysis_includes_actual_table_contents(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "table.docx"
+            doc = Document()
+            doc.add_paragraph("تحليل النتائج")
+            table = doc.add_table(rows=2, cols=2)
+            table.cell(0,0).text = "الاسم"
+            table.cell(0,1).text = "الدرجة"
+            table.cell(1,0).text = "أحمد"
+            table.cell(1,1).text = "90"
+            doc.save(path)
+            result = analyze_docx(path)
+            self.assertEqual(result["semantic_map"]["table_analysis"]["table_count"], 1)
+            self.assertEqual(result["semantic_map"]["table_analysis"]["tables"][0]["rows"][1][1], "90")
