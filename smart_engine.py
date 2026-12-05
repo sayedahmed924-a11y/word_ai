@@ -859,7 +859,21 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
     # Article-specific semantic cues complement the existing classifier.
     # Only high-confidence roles may override it.
     from article_intelligence import analyze_article_paragraphs
-    article_report = analyze_article_paragraphs([p.text for p in doc.paragraphs])
+    table_text = [[[cell.text for cell in row.cells] for row in table.rows] for table in doc.tables]
+    article_report = analyze_article_paragraphs([p.text for p in doc.paragraphs], tables=table_text)
+    semantic_plan = article_report.get("formatting_plan", {})
+    semantic_decisions = {item.get("index"): item for item in semantic_plan.get("semantic_decisions", [])}
+    from semantic_format_feedback import get_semantic_role_preferences
+    semantic_feedback = get_semantic_role_preferences(feedback_profile_key)
+    semantic_applied = []
+    semantic_skipped = []
+    stats["semantic_formatting"] = {
+        "suggestions": semantic_plan.get("semantic_decisions", []),
+        "applied": semantic_applied,
+        "skipped_by_user_feedback": semantic_skipped,
+        "table_decisions": semantic_plan.get("table_decisions", []),
+        "feedback_memory": semantic_feedback,
+    }
     stats["article_intelligence"] = {
         "analyzer": article_report["analyzer"],
         "role_counts": article_report["role_counts"],
@@ -881,6 +895,10 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         }
         if article_confidence >= 0.80 and article_role in article_override:
             role = article_override[article_role]
+        semantic_item = semantic_decisions.get(paragraph_index)
+        semantic_role = semantic_item.get("semantic_role") if semantic_item else None
+        semantic_preference = semantic_feedback.get(semantic_role, {}) if semantic_role else {}
+        semantic_rejected = int(semantic_preference.get("rejected", 0)) > int(semantic_preference.get("accepted", 0))
         if rtl:
             _set_rtl(paragraph)
         paragraph.paragraph_format.space_after = Pt(profile["space_after"])
@@ -893,7 +911,37 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
         is_list = role in ("bullet_item", "numbered_item", "list_item", "implicit_list_item") or bool(
             re.match(r"^\s*([•●▪◦\-–]|\d+[.)]|[٠-٩]+[.)])\s+", text)
         )
-        if article_role == "subtitle" and article_confidence >= 0.70:
+        if semantic_item and not semantic_rejected and role not in {"title","heading","caption","quote"}:
+            semantic_applied.append({"index":paragraph_index,"role":semantic_role,"decision":semantic_item.get("decision")})
+            paragraph.paragraph_format.keep_together = True
+            paragraph.paragraph_format.space_before = Pt(5)
+            paragraph.paragraph_format.space_after = Pt(8)
+            if semantic_role in {"definition","obligation","prohibition"}:
+                fill = "FFF4D6" if semantic_role in {"obligation","prohibition"} else profile.get("table_fill", "E8F1F8")
+                color = (150, 85, 0) if semantic_role in {"obligation","prohibition"} else tuple(profile["accent"])
+                _shade_paragraph(paragraph, fill)
+                paragraph.paragraph_format.right_indent = Cm(0.25)
+                for run in paragraph.runs:
+                    _font(run, profile["font_size"], semantic_role != "definition", color, profile.get("font_name","Arial"))
+            elif semantic_role in {"result","conclusion"}:
+                paragraph.paragraph_format.space_before = Pt(8)
+                for run in paragraph.runs:
+                    _font(run, profile["font_size"], True, tuple(profile.get("heading_color",profile["accent"])), profile.get("font_name","Arial"))
+            elif semantic_role == "example":
+                paragraph.paragraph_format.right_indent = Cm(0.3)
+                for run in paragraph.runs:
+                    _font(run, profile["font_size"], False, tuple(profile.get("body_color",(70,80,90))), profile.get("font_name","Arial"))
+                    run.italic = True
+            elif semantic_role == "cause":
+                paragraph.paragraph_format.right_indent = Cm(0.2)
+                for run in paragraph.runs:
+                    _font(run, profile["font_size"], False, tuple(profile.get("body_color",(38,50,56))), profile.get("font_name","Arial"))
+            elif semantic_role == "sequence":
+                paragraph.paragraph_format.right_indent = Cm(0.45)
+                paragraph.paragraph_format.keep_together = True
+        elif semantic_item and semantic_rejected:
+            semantic_skipped.append({"index":paragraph_index,"role":semantic_role,"reason":"رفض المستخدم هذا الدور غالبًا لهذا القالب"})
+        elif article_role == "subtitle" and article_confidence >= 0.70:
             paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
             paragraph.paragraph_format.space_after = Pt(10)
             for run in paragraph.runs:
@@ -984,18 +1032,21 @@ def format_smart_document(source, destination, rtl=True, format_tables=True, con
                 table.style = "Table Grid"
             except Exception:
                 pass
+            table_decision = next((item for item in semantic_plan.get("table_decisions", [])
+                                   if item.get("table_index") == doc.tables.index(table)), None)
+            header_is_confident = table_decision is None or table_decision.get("decision") == "apply_table_header_style"
             for row_index, row in enumerate(table.rows):
                 for cell in row.cells:
                     cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
                     _borders(cell, profile.get("table_border", "C6D2DC"))
-                    if row_index == 0:
+                    if row_index == 0 and header_is_confident:
                         _shade(cell, profile["table_fill"])
                     for paragraph in cell.paragraphs:
                         if rtl:
                             _set_rtl(paragraph)
                         paragraph.paragraph_format.space_after = Pt(2)
                         for run in paragraph.runs:
-                            _font(run, profile.get("table_font_size", 10), row_index == 0,
+                            _font(run, profile.get("table_font_size", 10), row_index == 0 and header_is_confident,
                                   tuple(profile.get("table_header_text", profile["accent"])) if row_index == 0 else tuple(profile.get("body_color", (38,50,56))),
                                   profile.get("font_name", "Arial"))
 
