@@ -127,6 +127,22 @@ def format_feedback_api():
         return jsonify({"ok": False, "error": str(exc)}), 400
 
 
+@app.post("/api/semantic-format/feedback")
+def semantic_format_feedback_api():
+    """Remember approval/rejection for one semantic formatting role."""
+    try:
+        payload = request.get_json(silent=True) or {}
+        from semantic_format_feedback import record_semantic_feedback
+        result = record_semantic_feedback(
+            payload.get("profile_name", "auto"),
+            payload.get("role", ""),
+            payload.get("accepted"),
+        )
+        return jsonify({"ok": True, "feedback": result})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
 @app.post("/api/format")
 def format_api():
     try:
