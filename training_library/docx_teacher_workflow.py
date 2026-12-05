@@ -80,7 +80,7 @@ def approve_review(source: str | Path, review_file: str | Path,
     # IDs supplied by the review JSON itself.
     result = approve_teacher_labels(
         paragraphs, approved_ids, feedback_path=feedback_path,
-        min_confidence=float(review.get("min_confidence", 0.88)),
+        min_confidence=max(0.88, float(review.get("min_confidence", 0.88))),
     )
     result["source_name"] = Path(source).name
     result["reviewed_file"] = str(review_file)
