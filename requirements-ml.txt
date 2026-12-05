@@ -1,0 +1,4 @@
+# Optional dependencies for training and loading the Arabic report classifier.
+# Keep these separate from the lightweight desktop runtime requirements.
+scikit-learn>=1.3,<2
+joblib>=1.3,<2
