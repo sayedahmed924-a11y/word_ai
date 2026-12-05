@@ -24,5 +24,48 @@ class ArticleAnalysisApiTests(unittest.TestCase):
         self.assertFalse(payload["analysis"]["integrity"]["text_rewritten"])
 
 
+    def test_format_feedback_api_learns_approved_and_corrected_dimensions(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            feedback_file = Path(folder) / "format_feedback.json"
+            client = app.test_client()
+            snapshot = {
+                "typography": {"font_name": "Tahoma", "font_size": 12},
+                "colors": {"accent": [20, 70, 120], "table_fill": "DCEAF5"},
+                "tables": {"table_fill": "DCEAF5", "table_font_size": 10},
+            }
+            with patch("feedback_learning.default_feedback_path", return_value=feedback_file):
+                for _ in range(2):
+                    approved = client.post("/api/format/feedback", json={
+                        "profile_name": "test-style", "accepted": True,
+                        "style_snapshot": snapshot,
+                    })
+                    self.assertEqual(approved.status_code, 200)
+                corrected = client.post("/api/format/feedback", json={
+                    "profile_name": "test-style", "accepted": False,
+                    "corrections": ["colors", "tables"],
+                    "style_snapshot": {
+                        "colors": {"accent": [200, 10, 10], "table_fill": "FF0000"},
+                        "tables": {"table_fill": "FF0000", "table_font_size": 9},
+                    },
+                })
+                self.assertEqual(corrected.status_code, 200)
+                learning = client.get("/api/format/learning")
+                self.assertEqual(learning.status_code, 200)
+                summary = learning.get_json()["learning"]
+                self.assertTrue(summary["colors"]["active"])
+                self.assertTrue(summary["tables"]["active"])
+
+    def test_format_feedback_api_rejects_unknown_dimension(self):
+        client = app.test_client()
+        response = client.post("/api/format/feedback", json={
+            "profile_name": "test-style", "accepted": False,
+            "corrections": ["document_text"],
+        })
+        self.assertEqual(response.status_code, 400)
+
+
 if __name__ == "__main__":
     unittest.main()
