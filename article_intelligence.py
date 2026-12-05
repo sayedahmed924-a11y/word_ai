@@ -122,7 +122,11 @@ def analyze_article_paragraphs(paragraphs: Iterable[str]) -> dict:
             "style": _style(item["role"]),
         })
     from arabic_content_understanding import analyze_arabic_content
+    from arabic_syntax_analysis import analyze_sentence_syntax, analyze_discourse_flow
     content_understanding = analyze_arabic_content(texts)
+    syntax_sentences = content_understanding.get("sentences", [])
+    syntax_analysis = [analyze_sentence_syntax(row["text"]) for row in syntax_sentences]
+    discourse_flow = analyze_discourse_flow([row["text"] for row in syntax_sentences])
     from article_semantics import analyze_article_context
     from arabic_word_sense import analyze_word_senses
     from arabic_reference_resolution import analyze_arabic_references
@@ -168,6 +172,8 @@ def analyze_article_paragraphs(paragraphs: Iterable[str]) -> dict:
         "paragraphs":results,
         "context_analysis":context_analysis,
         "content_understanding":content_understanding,
+        "syntax_analysis":syntax_analysis,
+        "discourse_flow":discourse_flow,
         "word_sense_analysis":word_sense_analysis,
         "reference_analysis":reference_analysis,
         "contextual_model_analysis":contextual_model_analysis,
