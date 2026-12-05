@@ -35,6 +35,7 @@ class ArticleAnalysisApiTests(unittest.TestCase):
                 "typography": {"font_name": "Tahoma", "font_size": 12},
                 "colors": {"accent": [20, 70, 120], "table_fill": "DCEAF5"},
                 "tables": {"table_fill": "DCEAF5", "table_font_size": 10},
+                "headings": {"title_size": 22, "heading_size": 15, "title_color": [20, 70, 120]},
             }
             with patch("feedback_learning.default_feedback_path", return_value=feedback_file):
                 for _ in range(2):
@@ -45,10 +46,11 @@ class ArticleAnalysisApiTests(unittest.TestCase):
                     self.assertEqual(approved.status_code, 200)
                 corrected = client.post("/api/format/feedback", json={
                     "profile_name": "test-style", "accepted": False,
-                    "corrections": ["colors", "tables"],
+                    "corrections": ["colors", "tables", "headings"],
                     "style_snapshot": {
                         "colors": {"accent": [200, 10, 10], "table_fill": "FF0000"},
                         "tables": {"table_fill": "FF0000", "table_font_size": 9},
+                        "headings": {"title_size": 18, "heading_size": 12, "title_color": [200, 10, 10]},
                     },
                 })
                 self.assertEqual(corrected.status_code, 200)
@@ -57,6 +59,7 @@ class ArticleAnalysisApiTests(unittest.TestCase):
                 summary = learning.get_json()["learning"]
                 self.assertTrue(summary["colors"]["active"])
                 self.assertTrue(summary["tables"]["active"])
+                self.assertTrue(summary["headings"]["active"])
 
     def test_format_feedback_api_rejects_unknown_dimension(self):
         client = app.test_client()
