@@ -15,10 +15,11 @@ from pathlib import Path
 
 
 CORRECTION_CATEGORIES = {
-    "typography", "colors", "spacing", "tables", "rtl", "layout", "other"
+    "typography", "headings", "colors", "spacing", "tables", "rtl", "layout", "other"
 }
 DIMENSION_FIELDS = {
     "typography": ("font_name", "font_size", "title_size", "heading_size", "table_font_size"),
+    "headings": ("title_size", "heading_size", "title_color", "heading_color", "title_align", "heading_align"),
     "colors": ("accent", "title_color", "heading_color", "body_color", "table_fill", "table_border"),
     "spacing": ("space_after", "line_spacing", "margin"),
     "tables": ("table_fill", "table_border", "table_font_size"),
