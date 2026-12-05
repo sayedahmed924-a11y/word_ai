@@ -8,6 +8,7 @@ on:
       - "hybrid_engine.py"
       - "smart_engine.py"
       - "document_intelligence.py"
+      - "formal_document_intelligence.py"
       - "structure_understanding.py"
       - "feedback_learning.py"
       - "article_intelligence.py"
@@ -49,7 +50,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-html.txt
       - name: Compile Python sources
-        run: python -m compileall -q html_server.py hybrid_engine.py smart_engine.py document_intelligence.py structure_understanding.py feedback_learning.py article_intelligence.py article_semantics.py arabic_word_sense.py arabic_reference_resolution.py contextual_semantics.py idea_analysis.py arabic_figurative_language.py formatting_decisions.py semantic_format_feedback.py document_structure.py word_ai_model.py download_contextual_model.py arabic_paragraph_onnx_runtime.py teacher_student_training.py training_library/docx_teacher_workflow.py train_paragraph_onnx.py training_library/evaluate_paragraph_model.py training_library/audit_paragraph_dataset.py
+        run: python -m compileall -q html_server.py hybrid_engine.py smart_engine.py document_intelligence.py formal_document_intelligence.py structure_understanding.py feedback_learning.py article_intelligence.py article_semantics.py arabic_word_sense.py arabic_reference_resolution.py contextual_semantics.py idea_analysis.py arabic_figurative_language.py formatting_decisions.py semantic_format_feedback.py document_structure.py word_ai_model.py download_contextual_model.py arabic_paragraph_onnx_runtime.py teacher_student_training.py training_library/docx_teacher_workflow.py train_paragraph_onnx.py training_library/evaluate_paragraph_model.py training_library/audit_paragraph_dataset.py
       - name: Run unit tests
         run: python -m unittest discover -s tests -p "test_*.py" -v
       - name: Verify HTML interface and local API routes
