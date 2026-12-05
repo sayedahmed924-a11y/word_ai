@@ -178,8 +178,8 @@ def format_document(
     if not isinstance(report, dict):
         raise RuntimeError("لم يُرجع محرك التنسيق تقريرًا صالحًا.")
     report["hybrid_engine"] = {
-        "version": 4,
-        "specialization": "Arabic document-type-aware Word formatting with isolated per-profile correction learning",
+        "version": 5,
+        "specialization": "End-to-end Arabic/English Word formatting intelligence: document understanding, adaptive style selection, formatting, repair, quality evaluation, and feedback learning",
         "style_profile_requested": style_profile,
         "offline": True,
         "content_preservation_required": bool(require_content_preservation),
