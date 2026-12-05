@@ -97,7 +97,7 @@ async function sendFormatFeedback(report,accepted,corrections,target,button){
  button.disabled=true;
  try{
   const result=await apiJson("/api/format/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-   profile_name:report.style_profile||"auto",
+   profile_name:report.feedback_profile_key||report.style_profile||"auto",
    accepted:accepted,
    corrections:corrections,
    style_snapshot:report.feedback_style_snapshot||{}
