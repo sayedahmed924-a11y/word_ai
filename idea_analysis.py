@@ -9,8 +9,8 @@ import re
 from collections import Counter
 from typing import Iterable
 
-_DIACRITICS = re.compile(r"[\\u064b-\\u065f\\u0670\\u0640]")
-_WORD = re.compile(r"[\\u0600-\\u06ff]+|[A-Za-z]+|[0-9٠-٩]+")
+_DIACRITICS = re.compile(r"[\u064b-\u065f\u0670\u0640]")
+_WORD = re.compile(r"[\u0600-\u06ff]+|[A-Za-z]+|[0-9٠-٩]+")
 _TRANSLATE = str.maketrans({"أ":"ا", "إ":"ا", "آ":"ا", "ى":"ي", "ؤ":"و", "ئ":"ي"})
 _STOP = {
     "من","في","على","الى","عن","مع","هذا","هذه","ذلك","تلك","التي","الذي",
@@ -21,13 +21,13 @@ _STOP = {
 
 def _normalize(text: str) -> str:
     value = _DIACRITICS.sub("", str(text or "").casefold()).translate(_TRANSLATE)
-    return re.sub(r"\\s+", " ", value).strip()
+    return re.sub(r"\s+", " ", value).strip()
 
 def _tokens(text: str) -> list[str]:
     return [w for w in _WORD.findall(_normalize(text)) if len(w) > 2 and w not in _STOP]
 
 def _sentences(text: str) -> list[str]:
-    return [s.strip() for s in re.split(r"(?<=[.!؟؛])\\s+|\\n+", str(text or "")) if s.strip()]
+    return [s.strip() for s in re.split(r"(?<=[.!؟؛])\s+|\n+", str(text or "")) if s.strip()]
 
 def analyze_main_and_supporting_ideas(paragraphs: Iterable[str], contextual_analysis: dict | None = None) -> dict:
     texts = [str(p or "").strip() for p in paragraphs]
