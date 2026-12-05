@@ -17,7 +17,7 @@ PIPELINE_COMPONENTS = (
     "arabic_syntax_analysis", "arabic_semantic_map", "document_structure",
     "contextual_semantics", "idea_analysis", "arabic_figurative_language",
     "formatting_decisions", "semantic_learning", "semantic_onnx_runtime",
-    "arabic_paragraph_onnx_runtime", "style_learning", "neural_style",
+    "arabic_paragraph_onnx_runtime", "teacher_student_training", "style_learning", "neural_style",
     "style_recommender", "feedback_learning", "semantic_format_feedback",
     "quality_assessment", "auto_format_repair", "smart_engine", "hybrid_engine",
 )
@@ -76,6 +76,21 @@ class WordAIModel:
         return train_from_examples(
             list(paths), profile_name=profile_name, document_type=document_type,
             library_path=self.style_library_path, progress_callback=progress_callback,
+        )
+
+    def propose_teacher_training(self, paragraphs: Iterable[str], *, min_confidence: float = 0.88) -> dict[str, Any]:
+        """Ask the AI teacher for conservative labels; proposals are not auto-trained."""
+        from teacher_student_training import propose_teacher_labels
+        return propose_teacher_labels(paragraphs, min_confidence=min_confidence)
+
+    def approve_teacher_training(self, paragraphs: Iterable[str], approved_ids: Iterable[str], *,
+                                 feedback_path: str | Path | None = None,
+                                 min_confidence: float = 0.88) -> dict[str, Any]:
+        """Persist only explicitly approved teacher labels as local hashed feedback."""
+        from teacher_student_training import approve_teacher_labels
+        return approve_teacher_labels(
+            paragraphs, approved_ids, feedback_path=feedback_path,
+            min_confidence=min_confidence,
         )
 
     def remember(self, *, kind: str, accepted: bool, profile_name: str | None = None,
