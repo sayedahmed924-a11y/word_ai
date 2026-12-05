@@ -161,6 +161,30 @@ def record_role_correction(text, role, feedback_path=None, previous="", followin
             "replaced_existing":replaced,
             "privacy":"يُحفظ تمثيل رقمي للكلمات دون النص الأصلي"}
 
+
+def get_role_learning_summary(feedback_path=None):
+    """Expose aggregate learning state without revealing saved text or hashes."""
+    target = Path(feedback_path) if feedback_path else default_role_feedback_path()
+    try:
+        data = json.loads(target.read_text(encoding="utf-8")) if target.exists() else {}
+        examples = data.get("examples", []) if isinstance(data, dict) else []
+    except (OSError, ValueError, TypeError):
+        examples = []
+    if not isinstance(examples, list):
+        examples = []
+    counts = Counter(
+        item.get("role") for item in examples
+        if isinstance(item, dict) and item.get("role") in ROLE_LABELS
+    )
+    return {
+        "enabled": True,
+        "examples": len(examples),
+        "roles": dict(counts),
+        "max_examples": 500,
+        "privacy": "لا يتم حفظ نص الفقرات؛ تحفظ بصمات رقمية وسياق مجاور فقط",
+    }
+
+
 def _jaccard(left, right):
     left, right = set(left or []), set(right or [])
     if not left and not right:
