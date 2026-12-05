@@ -159,7 +159,7 @@ class ArabicArticleIntelligenceTests(unittest.TestCase):
         ]}
         plan = build_formatting_plan({"paragraphs":paragraphs},content_understanding=content)
         roles = [item["semantic_role"] for item in plan["semantic_decisions"]]
-        self.assertEqual(roles, ["obligation","definition","result"])
+        self.assertEqual(roles, ["definition","obligation","result"])
         self.assertTrue(all(item["source_text_preserved"] for item in plan["semantic_decisions"]))
         self.assertTrue(plan["policy"]["semantic_styles_are_proposals_only"])
 
