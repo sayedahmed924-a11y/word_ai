@@ -92,7 +92,7 @@ async function checkStatus(){const box=$("status");showMessage(box,"جارٍ ف�
 function selectedFile(id,extensions){const file=$(id).files[0];if(!file)throw Error("اختر الملف أولًا.");const ext=file.name.toLowerCase().split(".").pop();if(!extensions.includes(ext))throw Error("نوع الملف غير مدعوم.");if(file.size>40*1024*1024)throw Error("حجم الملف أكبر من الحد المسموح (40 ميجابايت).");return file}
 function addDownload(target,url,label){const link=document.createElement("a");link.href=url;link.textContent=label;link.download="";link.rel="noopener";target.appendChild(link)}
 
-const feedbackCategoryNames={typography:"الخطوط والأحجام",colors:"الألوان",spacing:"المسافات والهوامش",tables:"تنسيق الجداول",rtl:"اتجاه الكتابة من اليمين لليسار",layout:"محاذاة وتخطيط الصفحة"};
+const feedbackCategoryNames={typography:"الخطوط والأحجام",headings:"العناوين الرئيسية والفرعية",colors:"الألوان",spacing:"المسافات والهوامش",tables:"تنسيق الجداول",rtl:"اتجاه الكتابة من اليمين لليسار",layout:"محاذاة وتخطيط الصفحة"};
 async function sendFormatFeedback(report,accepted,corrections,target,button){
  button.disabled=true;
  try{
