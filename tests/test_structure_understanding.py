@@ -109,5 +109,40 @@ class ParagraphRoleTests(unittest.TestCase):
             ])["paragraphs"]
         self.assertEqual(rows[0]["role"], "paragraph")
 
+
+    def test_latest_correction_replaces_conflicting_old_label(self):
+        import tempfile
+        from pathlib import Path
+        from structure_understanding import record_role_correction
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "roles.json"
+            text = "عنوان إداري مختصر"
+            previous = "بيانات التقرير"
+            following = "تفاصيل الإجراء الإداري"
+            first = record_role_correction(text, "paragraph", path, previous, following)
+            second = record_role_correction(text, "heading", path, previous, following)
+            self.assertEqual(first["examples"], 1)
+            self.assertEqual(second["examples"], 1)
+            self.assertTrue(second["replaced_existing"])
+            result = classify_paragraphs(
+                [previous, text, following], feedback_path=path, use_onnx=False
+            )
+            self.assertEqual(result["paragraphs"][1]["role"], "heading")
+            self.assertEqual(result["learned_corrections_applied"], 1)
+
+    def test_learning_summary_exposes_counts_not_document_text(self):
+        import tempfile
+        from pathlib import Path
+        from structure_understanding import record_role_correction, get_role_learning_summary
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "roles.json"
+            secret = "اسم طالب سري لا يجب حفظه"
+            record_role_correction(secret, "heading", path)
+            summary = get_role_learning_summary(path)
+            self.assertEqual(summary["examples"], 1)
+            self.assertEqual(summary["roles"]["heading"], 1)
+            self.assertNotIn(secret, str(summary))
+            self.assertIn("بصمات رقمية", summary["privacy"])
+
 if __name__ == "__main__":
     unittest.main()
