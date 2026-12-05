@@ -28,10 +28,10 @@ FUNCTIONS = {
  "addition":("بالإضافة إلى","فضلا عن","كذلك","أيضا","علاوة على ذلك"),
 }
 INTENT = {
- "instruction":("يرجى","يرجي","يجب","يلزم","يتعين","على الطالب","على السادة","يرجى من"),
+ "instruction":("يرجى","يرجي","على الطالب","على السادة","يرجى من"),
  "prohibition":("لا يجوز","يحظر","يمنع","غير مسموح","لا يسمح"),
  "permission":("يجوز","يحق","يسمح","يمكن"),
- "obligation":("يتوجب","يلتزم","ملزم","من الواجب"),
+ "obligation":("يجب","يلزم","يتعين","يتوجب","يلتزم","ملزم","من الواجب"),
  "question":("هل","ما","ماذا","كيف","متى","أين","اين","لماذا","كم"),
 }
 MODAL = {
@@ -53,7 +53,7 @@ def _hits(text, mapping):
  for label, phrases in mapping.items():
   for phrase in phrases:
    p=normalize(phrase)
-   if re.search(r"(?<![\\u0600-\\u06ff])"+re.escape(p)+r"(?![\\u0600-\\u06ff])",norm):
+   if p in norm:
     found.append({"type":label,"marker":phrase}); break
  return found
 
