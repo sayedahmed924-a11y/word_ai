@@ -141,7 +141,11 @@ def analyze_article_paragraphs(paragraphs: Iterable[str], tables: Iterable[list[
     from arabic_figurative_language import analyze_arabic_figurative_language
     figurative_analysis = analyze_arabic_figurative_language(texts)
     from formatting_decisions import build_formatting_plan
-    formatting_plan = build_formatting_plan({"paragraphs": results, "figurative_analysis": figurative_analysis})
+    formatting_plan = build_formatting_plan(
+        {"paragraphs": results, "figurative_analysis": figurative_analysis},
+        content_understanding=content_understanding,
+        table_analysis=semantic_map.get("table_analysis", {}),
+    )
     from arabic_semantic_map import build_semantic_map
     semantic_map = build_semantic_map(texts, content_understanding, context_analysis,
         word_sense_analysis, reference_analysis, discourse_flow, tables)
