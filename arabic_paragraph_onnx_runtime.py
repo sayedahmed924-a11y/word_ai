@@ -32,9 +32,9 @@ class ArabicParagraphONNX:
         self.session = ort.InferenceSession(str(self.model_path), providers=["CPUExecutionProvider"])
         self.input_name = self.session.get_inputs()[0].name
 
-    def predict(self, text, previous="", following=""):
-        from structure_understanding import _hashed_features
-        values = _vector(_hashed_features(text), _hashed_features(previous), _hashed_features(following))
+    def predict_features(self, text_features, previous_features=None, following_features=None):
+        """Predict from pre-hashed features; useful for private held-out evaluation."""
+        values = _vector(text_features, previous_features or [], following_features or [])
         probabilities = self.session.run(None, {self.input_name: values})[0][0]
         best = int(probabilities.argmax())
         return {
@@ -43,3 +43,9 @@ class ArabicParagraphONNX:
             "probabilities": {label: round(float(probabilities[i]), 4) for i, label in enumerate(self.labels)},
             "source": "onnx_int8",
         }
+
+    def predict(self, text, previous="", following=""):
+        from structure_understanding import _hashed_features
+        return self.predict_features(
+            _hashed_features(text), _hashed_features(previous), _hashed_features(following)
+        )
