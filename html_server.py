@@ -81,6 +81,22 @@ def structure_preview_api():
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
 
+
+@app.post("/api/formal/analyze")
+def formal_document_analyze_api():
+    """Analyze official Arabic document type and paragraph roles locally."""
+    try:
+        source = save_upload(request.files.get("document"), {".docx"})
+        report = load_model(style_library_path=LIBRARY).analyze_formal_docx(source)
+        from training_library.docx_teacher_workflow import extract_docx_paragraphs
+        paragraphs = extract_docx_paragraphs(source)
+        for row in report.get("paragraphs", []):
+            index = row.get("paragraph_index", -1)
+            row["text"] = paragraphs[index] if 0 <= index < len(paragraphs) else ""
+        return jsonify({"ok": True, "analysis": report})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
 @app.post("/api/article/analyze")
 def article_analyze_api():
     """Run Arabic article/context analysis locally and return an explainable report."""
