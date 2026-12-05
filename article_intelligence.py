@@ -140,15 +140,15 @@ def analyze_article_paragraphs(paragraphs: Iterable[str], tables: Iterable[list[
     idea_analysis = analyze_main_and_supporting_ideas(texts, contextual_model_analysis)
     from arabic_figurative_language import analyze_arabic_figurative_language
     figurative_analysis = analyze_arabic_figurative_language(texts)
+    from arabic_semantic_map import build_semantic_map
+    semantic_map = build_semantic_map(texts, content_understanding, context_analysis,
+        word_sense_analysis, reference_analysis, discourse_flow, tables)
     from formatting_decisions import build_formatting_plan
     formatting_plan = build_formatting_plan(
         {"paragraphs": results, "figurative_analysis": figurative_analysis},
         content_understanding=content_understanding,
         table_analysis=semantic_map.get("table_analysis", {}),
     )
-    from arabic_semantic_map import build_semantic_map
-    semantic_map = build_semantic_map(texts, content_understanding, context_analysis,
-        word_sense_analysis, reference_analysis, discourse_flow, tables)
     counts = Counter(item["role"] for item in results)
     meaningful = [item for item in results if item["role"] not in {"blank", "metadata"}]
     low_confidence = [item["index"] for item in meaningful if item["confidence"] < 0.70]
