@@ -106,41 +106,135 @@ def _document_type(text: str) -> tuple[str, float, list[str]]:
         return "mixed_official_bundle", 0.78, evidence
     return top_key, min(0.98, 0.66 + 0.08 * top_score), evidence
 
+
+def _is_document_boundary(text: str) -> bool:
+    value = _norm(text)
+    return bool(re.match(r"^(بيان حاله|بيان فصل|قرار|القرار التنفيذي|خطاب تحويل|خطاب تسليم|خطاب)", value)) and len(value) < 140
+
+def _paragraph_relation(index: int, role: str, roles: list[str], section_index: int) -> tuple[str, str]:
+    previous = roles[index - 1] if index > 0 else None
+    following = roles[index + 1] if index + 1 < len(roles) else None
+    if role == "attachments_heading":
+        return "introduces", "تبدأ بعده قائمة المرفقات التابعة لهذا المستند"
+    if role == "attachment_item":
+        return "belongs_to_attachments", "عنصر تابع لعنوان المرفقات السابق داخل المستند نفسه"
+    if role == "student_identity":
+        return "identifies_student", "بيانات تعريف تخص الطالب المذكور في هذا القسم"
+    if role == "academic_history":
+        return "belongs_to_student_record", "جزء من السجل الدراسي للطالب في هذا القسم"
+    if role == "military_legal_basis":
+        return "supports_decision", "سند أو مرجع قد يرتبط بقرار لاحق؛ يلزم التحقق من نصه"
+    if role == "decision":
+        return "decision_in_section", "قرار ضمن المستند الحالي"
+    if role == "signature":
+        return "closes_or_approves", "اعتماد أو توقيع مرتبط بالمستند الحالي"
+    if role == "distribution":
+        return "copies_and_notifications", "جهات إخطار أو حفظ نسخ للمستند الحالي"
+    if role == "recipient":
+        return "addressed_to", "جهة المخاطبة في هذا المستند"
+    if role == "greeting":
+        return "opening", "افتتاحية الخطاب"
+    if role == "subject":
+        return "section_title", "عنوان يحدد موضوع المستند أو القسم"
+    if role == "body":
+        return "explains_subject", "متن يشرح موضوع المستند"
+    if role == "date":
+        return "dates_section", "تاريخ متعلق بالقسم الحالي ويحتاج مراجعة سياقه"
+    return "same_document_section", "فقرة ضمن القسم الحالي"
+
 def analyze_formal_document(paragraphs: Iterable[str]) -> dict:
-    """Analyze document type and paragraph function without changing source text."""
+    """Analyze document/paragraph roles and their local relationships without editing source."""
     values = [str(item or "") for item in paragraphs]
-    joined = "\n".join(values)
-    doc_type, doc_confidence, doc_evidence = _document_type(joined)
+    initial = [_classify_role(value) for value in values]
+    roles = [item[0] for item in initial]
+
+    # Split bundles conservatively only at explicit document-title cues.
+    sections = []
+    current = []
+    for index, value in enumerate(values):
+        if _is_document_boundary(value) and current:
+            sections.append(current)
+            current = []
+        current.append(index)
+    if current:
+        sections.append(current)
+
+    section_for = {}
+    section_reports = []
+    for section_number, indices in enumerate(sections, 1):
+        for index in indices:
+            section_for[index] = section_number
+        section_text = "\n".join(values[index] for index in indices)
+        kind, confidence, evidence = _document_type(section_text)
+        section_reports.append({
+            "section_id": section_number,
+            "paragraph_start": indices[0],
+            "paragraph_end": indices[-1],
+            "document_type": kind,
+            "document_type_label": DOC_TYPES[kind],
+            "confidence": round(confidence, 2),
+            "evidence": evidence,
+            "paragraph_count": len(indices),
+        })
+
     rows = []
     for index, value in enumerate(values):
-        role, confidence, evidence = _classify_role(value)
+        role, confidence, evidence = initial[index]
+        section_number = section_for.get(index, 1)
+        relation, relation_explanation = _paragraph_relation(index, role, roles, section_number)
+        # An attachment item without a preceding heading in the same section is uncertain.
+        section_start = next((s["paragraph_start"] for s in section_reports if s["section_id"] == section_number), 0)
+        previous_attachment_heading = any(
+            roles[j] == "attachments_heading" and section_for.get(j) == section_number
+            for j in range(section_start, index)
+        )
+        if role == "attachment_item" and not previous_attachment_heading:
+            confidence = min(confidence, 0.68)
+            evidence = "صيغة قائمة محتملة دون عنوان مرفقات سابق"
+            relation = "unlinked_list_item"
+            relation_explanation = "لم يُعثر على عنوان مرفقات سابق في القسم نفسه"
         rows.append({
             "paragraph_index": index,
+            "section_id": section_number,
             "role": role,
             "label": ROLE_LABELS[role],
             "confidence": round(confidence, 2),
             "evidence": evidence,
+            "relation": relation,
+            "relation_explanation": relation_explanation,
+            "related_to_previous_role": roles[index - 1] if index > 0 and section_for.get(index - 1) == section_number else None,
             "requires_review": confidence < 0.80,
             "source_text_preserved": True,
         })
+
     counts = Counter(row["role"] for row in rows)
+    unique_types = {item["document_type"] for item in section_reports if item["document_type"] != "unknown"}
+    if len(unique_types) > 1:
+        doc_type, doc_confidence = "mixed_official_bundle", 0.88
+    elif section_reports:
+        best = max(section_reports, key=lambda item: item["confidence"])
+        doc_type, doc_confidence = best["document_type"], best["confidence"]
+    else:
+        doc_type, doc_confidence = "unknown", 0.30
+
     return {
-        "analyzer": "arabic_formal_document_intelligence_v1",
+        "analyzer": "arabic_formal_document_intelligence_v2",
         "document_type": doc_type,
         "document_type_label": DOC_TYPES[doc_type],
         "document_type_confidence": round(doc_confidence, 2),
-        "document_type_evidence": doc_evidence,
+        "sections": section_reports,
         "paragraphs": rows,
         "summary": {
             "paragraph_count": len(rows),
+            "section_count": len(section_reports),
             "role_counts": dict(counts),
             "needs_review": sum(row["requires_review"] for row in rows) + int(doc_confidence < 0.80),
         },
         "integrity": {"source_text_modified": False, "text_rewritten": False, "paragraph_order_changed": False},
         "policy": {"formatting_is_proposal_only": True, "uncertain_roles_keep_default_style": True},
         "limitations": [
-            "التصنيف قائم على مؤشرات لغوية صريحة ولا يغني عن مراجعة الموظف المختص.",
-            "قد يجمع الملف الواحد عدة نماذج؛ لذلك قد يصنف كمجموعة مستندات رسمية.",
-            "لا تُستنتج صحة القرار أو قانونيته من التصنيف اللغوي.",
+            "تقسيم المستندات يعتمد على عناوين صريحة؛ قد لا يكتشف بداية نموذج بلا عنوان واضح.",
+            "العلاقات الدلالية مقترحات سياقية وليست إثباتًا قانونيًا أو إداريًا.",
+            "قد يحتاج ربط التوقيع أو السند القانوني إلى مراجعة بشرية.",
         ],
     }
