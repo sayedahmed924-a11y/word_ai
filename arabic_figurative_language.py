@@ -26,6 +26,7 @@ _SIMILE_PATTERNS = (
     (re.compile(r"\bكما لو\b"), "كما لو"),
     (re.compile(r"\b(?:يشبه|تشبه|يشبهه|تشبهها)\b"), "يشبه"),
     (re.compile(r"\b(?:مثل|كمثل)\b"), "مثل"),
+    (re.compile(r"\bك(?:الأسد|القمر|النمر|البحر|الجبل|الذهب|النار|السهم|الصقر)\b"), "الكاف التشبيهية"),
 )
 
 # Common Arabic idioms; phrase matches are stronger than isolated keywords.
