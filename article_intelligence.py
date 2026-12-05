@@ -143,6 +143,8 @@ def analyze_article_paragraphs(paragraphs: Iterable[str], tables: Iterable[list[
     from arabic_semantic_map import build_semantic_map
     semantic_map = build_semantic_map(texts, content_understanding, context_analysis,
         word_sense_analysis, reference_analysis, discourse_flow, tables)
+    from document_structure import analyze_document_structure
+    document_structure = analyze_document_structure(results)
     from formatting_decisions import build_formatting_plan
     formatting_plan = build_formatting_plan(
         {"paragraphs": results, "figurative_analysis": figurative_analysis},
@@ -182,6 +184,7 @@ def analyze_article_paragraphs(paragraphs: Iterable[str], tables: Iterable[list[
         "syntax_analysis":syntax_analysis,
         "discourse_flow":discourse_flow,
         "semantic_map":semantic_map,
+        "document_structure":document_structure,
         "word_sense_analysis":word_sense_analysis,
         "reference_analysis":reference_analysis,
         "contextual_model_analysis":contextual_model_analysis,
