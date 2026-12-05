@@ -80,3 +80,20 @@ class ArabicArticleIntelligenceTests(unittest.TestCase):
             result = analyze_docx(path)
             self.assertEqual(result["source"]["table_count"], 1)
             self.assertEqual(result["paragraph_count"], 2)
+
+    def test_integrates_syntax_and_discourse_flow(self):
+        result = analyze_article_paragraphs([
+            "الطالب يقدم الطلب.",
+            "لذلك يتم فحص الطلب.",
+            "لكن القرار يحتاج مراجعة."
+        ])
+        self.assertEqual(len(result["syntax_analysis"]), 3)
+        self.assertIn("clause_type", result["syntax_analysis"][0])
+        self.assertEqual(result["discourse_flow"]["analyzer"], "arabic_discourse_flow_v1")
+        self.assertIn("result", result["discourse_flow"]["sentences"][1]["discourse_transitions"])
+        self.assertFalse(result["syntax_analysis"][0]["integrity"]["text_rewritten"])
+
+    def test_syntax_analyzer_abstains_on_empty_and_detects_question(self):
+        from arabic_syntax_analysis import analyze_sentence_syntax
+        self.assertEqual(analyze_sentence_syntax("")["clause_type"], "unknown")
+        self.assertEqual(analyze_sentence_syntax("هل تم اعتماد الطلب؟")["sentence_type"], "question")
