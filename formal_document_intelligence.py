@@ -41,18 +41,18 @@ DOC_TYPES = {
 
 def _norm(value: str) -> str:
     value = str(value or "").casefold()
-    value = re.sub(r"[\\u064b-\\u065f\\u0670\\u0640]", "", value)
+    value = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", value)
     value = value.translate(str.maketrans({"أ":"ا", "إ":"ا", "آ":"ا", "ى":"ي", "ة":"ه"}))
-    return re.sub(r"\\s+", " ", value).strip()
+    return re.sub(r"\s+", " ", value).strip()
 
 def _classify_role(text: str) -> tuple[str, float, str]:
     raw = str(text or "").strip()
     value = _norm(raw)
     if not value:
         return "unknown", 0.0, "فقرة فارغة"
-    if re.fullmatch(r"[-_=ـ.\\s]{3,}", raw):
+    if re.fullmatch(r"[-_=ـ.\s]{3,}", raw):
         return "page_marker", 0.99, "فاصل طباعي صريح"
-    if re.search(r"^(مرفقات|المرفقات)\\s*[:：-]?", value):
+    if re.search(r"^(مرفقات|المرفقات)\s*[:：-]?", value):
         return "attachments_heading", 0.99, "عنوان مرفقات صريح"
     if re.search(r"^(السيد|الساده|السيد/|الساده/|الي السيد|الي السيده)", value):
         return "recipient", 0.94, "صيغة مخاطبة رسمية"
@@ -62,13 +62,13 @@ def _classify_role(text: str) -> tuple[str, float, str]:
         return "subject", 0.96, "عنوان مستند أو قرار"
     if re.search(r"^(كلية|كليه|جامعة|جامعه|مراقبة الشئون|مراقبه الشئون|ادارة شئون)", value) and len(value) < 150:
         return "institution_header", 0.91, "اسم جهة أو إدارة في موضع ترويسة"
-    if re.search(r"^(مرفق|اصل|أصل|عدد|صوره|صورة|نموذج)\\b", value) or re.match(r"^[-•]?\\s*\\d+\\s*[-.)]", raw):
+    if re.search(r"^(مرفق|اصل|أصل|عدد|صوره|صورة|نموذج)\b", value) or re.match(r"^[-•]?\s*\d+\s*[-.)]", raw):
         return "attachment_item", 0.91, "صيغة عنصر مرفقات أو قائمة مرقمة"
     if any(x in value for x in ("وتفضلوا بقبول", "مدير شئون", "مدير الشئون", "المختص", "وكيل الكليه", "وكيل الكلية", "رئيس القسم")) and len(value) < 180:
         return "signature", 0.88, "صيغة ختام أو منصب اعتماد"
     if any(x in value for x in ("صوره لمكتب", "صورة لمكتب", "ابلاغ الطالب", "إبلاغ الطالب", "ابلاغ ولي الامر", "ابلاغ الكنترول", "للحفظ بملف الطالب", "صوره للحفظ", "صورة للحفظ")):
         return "distribution", 0.91, "جهة إخطار أو حفظ نسخة"
-    if re.search(r"(تاريخ القرار|بتاريخ|جلسة\\s*\\d|العام الجامعي\\s*\\d{4})", value):
+    if re.search(r"(تاريخ القرار|بتاريخ|جلسة\s*\d|العام الجامعي\s*\d{4})", value):
         return "date", 0.83, "مؤشر تاريخ أو عام جامعي"
     if any(x in value for x in ("المادة ", "القانون رقم", "قانون", "للتجنيد", "الخدمة العسكرية", "مؤجل لسن")):
         return "military_legal_basis", 0.87, "إشارة قانونية أو تجنيدية"
@@ -105,7 +105,7 @@ def _document_type(text: str) -> tuple[str, float, list[str]]:
 def analyze_formal_document(paragraphs: Iterable[str]) -> dict:
     """Analyze document type and paragraph function without changing source text."""
     values = [str(item or "") for item in paragraphs]
-    joined = "\\n".join(values)
+    joined = "\n".join(values)
     doc_type, doc_confidence, doc_evidence = _document_type(joined)
     rows = []
     for index, value in enumerate(values):
